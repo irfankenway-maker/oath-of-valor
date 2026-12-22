@@ -1,0 +1,44 @@
+{
+  "name": "oath-of-valor",
+  "productName": "Oath of Valor",
+  "version": "1.0.0",
+  "description": "Fast team firefights on three maps, with a lobby full of characters.",
+  "author": "Oath of Valor",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "build": "npm --prefix .. run build && rm -rf app && cp -r ../dist app && electron-builder --linux AppImage --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "app.oathofvalor.game",
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "app/**",
+      "!app/sw.js"
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "toolsets": {
+      "appimage": "1.0.3"
+    },
+    "directories": {
+      "output": "out"
+    },
+    "linux": {
+      "category": "Game",
+      "icon": "../public/icon-512.png",
+      "artifactName": "Oath-of-Valor-SteamDeck.${ext}",
+      "target": "AppImage",
+      "syncDesktopName": true
+    },
+    "publish": null
+  },
+  "desktopName": "oath-of-valor.desktop"
+}

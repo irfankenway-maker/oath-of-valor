@@ -16,7 +16,10 @@
 | `src/view/` | Everything drawn in 3D. `stage.js` owns the renderer. `env.js` holds the shared sky, fog and light patch. |
 | `src/ui/` | HUD, menus, icons, styles. |
 | `src/input.js` | Touch, mouse and keys, gamepad, merged into one command object. |
-| `src/audio.js` | All sound is synthesised. Voices use the device's own speech. |
+| `src/pad.js`, `src/ui/padnav.js` | Controllers: one layout for every pad, rumble, and menu navigation. |
+| `src/audio.js` | All sound is synthesised. Voices use the device's own speech, or `public/voice/` where there is none. |
+| `desktop/` | The Steam Deck and Linux build: Electron around `dist`, packed as one AppImage. |
+| `tools/` | Records the voice lines. Run it again after changing a callout, a place name or an announcer line. |
 | `src/main.js` | Lobby flow, frame loop, aim assist, killcam, event wiring. |
 
 ## Things to know
@@ -26,6 +29,11 @@
 - The simulation steps at 60 Hz and frames are interpolated, so 120 Hz phones stay smooth. Resolution drops by itself when frames run long.
 - Test hooks: `render_game_to_text()`, `advanceTime(ms)`, and the URL flags `?map=`, `?mode=`, `?autoplay`, `?fast`, `?touch`, `?play`.
 
+- `window.deck` exists only in the desktop build. It turns touch controls off, because the Deck has a touchscreen.
+- Steam's virtual pad may reach the browser without the standard mapping. `src/pad.js` reorders it.
+- To release: raise the version in `desktop/package.json`, run `npm install && npm run build` in `desktop/`, and attach the AppImage to a GitHub release.
+
 ## Next
+- Play on a real Steam Deck and tune stick speed and aim assist.
 - Play on the real phone and tune look speed, aim assist and button places.
 - A fourth map, more weapons, daily challenges.

@@ -1,6 +1,8 @@
 // Keyboard and mouse, touch, and gamepad, merged into one set of commands.
 import { profile } from './profile.js';
-export const isTouch = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch');
+import { B, isDown, pad, stickOf } from './pad.js';
+import * as hud from './ui/hud.js';
+export const isTouch = !window.deck && matchMedia('(pointer: coarse)').matches || !window.deck && new URLSearchParams(location.search).has('touch');
 const down = new Set(), once = new Set(); let lx = 0, ly = 0, mouse = 0, wheel = 0;
 export const stick = { x: 0, y: 0, on: false }, touch = { fire: false, ads: false, crouch: false, firing: 0 };
 export const state = { active: false, typing: false, locked: false };
@@ -16,7 +18,7 @@ export function initInput(canvas, handlers) {
   if (isTouch) initTouch();
 }
 const clampMove = (v) => Math.max(-250, Math.min(250, v));
-export const lock = (canvas) => { if (!isTouch) { try { const p = canvas.requestPointerLock({ unadjustedMovement: true }); p?.catch?.(() => canvas.requestPointerLock()?.catch?.(() => {})); } catch { /* needs a click */ } } };
+export const lock = (canvas) => { if (window.deck) window.deck.lock(); else if (!isTouch) { try { const p = canvas.requestPointerLock({ unadjustedMovement: true }); p?.catch?.(() => canvas.requestPointerLock()?.catch?.(() => {})); } catch { /* needs a click */ } } };
 
 function initTouch() {
   const pad = document.getElementById('touch'), base = document.getElementById('stick'), knob = base.firstElementChild, T = new Map();
@@ -35,16 +37,18 @@ function initTouch() {
   document.addEventListener('touchmove', (e) => { if (state.active) e.preventDefault(); }, { passive: false }); touch.reset = () => { touch.fire = touch.ads = touch.crouch = false; touch.firing = 0; pad.querySelectorAll('.held').forEach((b) => b.classList.remove('held')); };
 }
 
-let padPrev = [];
 // Fills the player's command. Returns look movement in radians.
 export function read(cmd, ads, dt = 1 / 60) {
   const S = profile.set, k = (c) => down.has(c); let mx = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0) + stick.x, mz = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0) + stick.y;
   const hit = (...n) => { let r = false; for (const a of n) if (once.has(a)) r = true; return r; }; let sp = k('ShiftLeft') || !!stick.sprint, fire = !!(mouse & 1) || touch.fire || hit('Mouse0') || !!cmd.tap, aim = !!(mouse & 4) || touch.ads, jump = k('Space') || hit('jump') || !!cmd.hop, rel = hit('KeyR', 'reload'), mel = hit('KeyV', 'KeyF', 'melee'), nade = hit('KeyG', 'nade'), swap = hit('KeyQ', 'swap') || wheel ? 1 : 0, w = hit('Digit1') ? 0 : hit('Digit2') ? 1 : -1, streak = hit('KeyX', 'Digit3', 'streak');
   if (hit('crouch')) touch.crouch = !touch.crouch; if (jump) touch.crouch = false; let cr = k('ControlLeft') || k('KeyC') || touch.crouch; let ax = 0, ay = 0;
-  const gp = navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g?.connected && g.mapping === 'standard') : null;
-  if (gp) { const d = (v) => (Math.abs(v) < 0.13 ? 0 : (v - Math.sign(v) * 0.13) / 0.87), b = (i) => gp.buttons[i]?.pressed, e = (i) => b(i) && !padPrev[i]; mx += d(gp.axes[0]); mz -= d(gp.axes[1]); ax = d(gp.axes[2]); ay = d(gp.axes[3]); ax *= Math.abs(ax); ay *= Math.abs(ay); aim ||= gp.buttons[6].value > 0.3; fire ||= gp.buttons[7].value > 0.3; jump ||= b(0); if (e(1)) touch.crouch = !touch.crouch; cr ||= touch.crouch; rel ||= e(2); if (e(3)) swap = 1; mel ||= e(11); nade ||= e(5); sp ||= b(10) || state.padRun; if (e(10)) state.padRun = true; if (Math.hypot(gp.axes[0], gp.axes[1]) < 0.5) state.padRun = false; streak ||= e(15); if (e(9)) document.dispatchEvent(new Event('padpause')); padPrev = gp.buttons.map((q) => q.pressed); }
+  if (pad.g) {
+    const [px, py] = stickOf(0), [qx, qy] = stickOf(2, 0.1), H = pad.hit, l = Math.hypot(qx, qy), full = l > 0.97 ? Math.min(1, state.padTurn = (state.padTurn || 0) + dt * 4) : state.padTurn = 0, z = 1 - ads * (1 - 0.55 * S.adsSens), c = l * z; // Fine near the centre, quicker when held at the edge.
+    mx += px; mz -= py; ax = qx * c * (1 + full * 0.45 * (1 - ads)); ay = qy * c; aim ||= isDown(B.LT); fire ||= isDown(B.RT); jump ||= isDown(B.A); if (isDown(B.A)) touch.crouch = false; if (H[B.B]) touch.crouch = !touch.crouch; cr ||= touch.crouch; rel ||= !!H[B.X]; if (H[B.Y]) swap = 1; mel ||= !!(H[B.R3] || H[B.LB]); nade ||= !!H[B.RB];
+    if (H[B.L3]) state.padRun = true; if (py > -0.5) state.padRun = false; sp ||= !!state.padRun; if (H[B.MENU]) document.dispatchEvent(new Event('padpause')); if (!hud.quickPad(H)) streak ||= !!H[B.RIGHT];
+  }
   cmd.hop = hit('jump') || cmd.hop; cmd.tap = hit('Mouse0') || cmd.tap;
   Object.assign(cmd, { mx: Math.max(-1, Math.min(1, mx)), mz: Math.max(-1, Math.min(1, mz)), sprint: sp, fire, ads: aim, jump, crouch: cr, reload: rel || cmd.reload, melee: mel || cmd.melee, nade: nade || cmd.nade, swap: w >= 0 ? w : swap ? 9 : cmd.swap });
-  const s = SENS * S.sens * (1 - ads * (1 - S.adsSens)), out = { yaw: -lx * s - ax * 3.4 * dt * S.sens, pitch: (-ly * s - ay * 2.4 * dt * S.sens) * (S.invert ? -1 : 1), streak, chat: hit('KeyT', 'Enter'), snap: hit('snap') || (aim && !read.aim), moving: Math.hypot(mx, mz) > 0.2, looking: Math.abs(lx) + Math.abs(ly) > 0.2 || !!(ax || ay), pad: !!gp || isTouch }; read.aim = aim; lx = ly = wheel = 0; once.clear(); return out;
+  const s = SENS * S.sens * (1 - ads * (1 - S.adsSens)), out = { yaw: -lx * s - ax * 3.4 * dt * S.sens, pitch: (-ly * s - ay * 2.4 * dt * S.sens) * (S.invert ? -1 : 1), streak, chat: hit('KeyT', 'Enter'), snap: hit('snap') || (aim && !read.aim), moving: Math.hypot(mx, mz) > 0.2, looking: Math.abs(lx) + Math.abs(ly) > 0.2 || !!(ax || ay), pad: pad.on || isTouch }; read.aim = aim; lx = ly = wheel = 0; once.clear(); return out;
 }
 export const held = (c) => down.has(c); export const clearInput = () => { down.clear(); once.clear(); lx = ly = mouse = 0; touch.reset?.(); };

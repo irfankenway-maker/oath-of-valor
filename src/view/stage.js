@@ -33,9 +33,10 @@ export class Stage {
     this.resize(); addEventListener('resize', () => this.resize());
   }
   resize() { const w = innerWidth, h = innerHeight, cap = this.capPx || 1.9e6, d = Math.min(devicePixelRatio || 1, 2.5, Math.sqrt(cap / (w * h))); this.r.setPixelRatio(d * this.scale); this.r.setSize(w, h, false); for (const c of [this.cam, this.vm.cam, this.showCam]) { c.aspect = w / h; c.updateProjectionMatrix(); } }
-  quality(q) { this.q = q; this.capPx = q === 'low' ? 0.75e6 : q === 'high' ? 3.4e6 : 1.9e6; this.scale = 1; this.resize(); }
+  quality(q) { this.q = q; this.fixed = false; this.tries = this.was = 0; this.capPx = q === 'low' ? 0.75e6 : q === 'high' ? 3.4e6 : 1.9e6; this.scale = 1; this.resize(); }
   // Drops resolution when frames run long, and raises it again only with plenty of room.
-  adapt(ms) { if (this.q !== 'auto') return; this.avg = lerp(this.avg || 14, Math.min(60, ms), 0.04); if (++this.held < 90) return; if (this.avg > 19 && this.scale > 0.55) { this.scale = Math.max(0.55, this.scale * 0.87); this.held = 0; this.lows = (this.lows || 0) + 1; this.resize(); } else if (this.avg < 10.5 && this.scale < 1 && this.held > 600 && (this.lows || 0) < 4) { this.scale = Math.min(1, this.scale * 1.1); this.held = 0; this.resize(); } }
+  // If a drop doesn't help, the limit is elsewhere (a 40 Hz screen, a frame cap), so it goes back and stops trying.
+  adapt(ms) { if (this.q !== 'auto' || this.fixed) return; this.avg = lerp(this.avg || 14, Math.min(60, ms), 0.04); if (++this.held < 90) return; if (this.was && this.held < 200) { if (this.avg > this.was * 0.95) { this.tries = (this.tries || 0) + 1; if (this.tries > 1) { this.scale = 1; this.fixed = true; this.resize(); return; } } else this.tries = 0; this.was = 0; } if (this.avg > 19 && this.scale > 0.55) { this.was = this.avg; this.scale = Math.max(0.55, this.scale * 0.87); this.held = 0; this.lows = (this.lows || 0) + 1; this.resize(); } else if (this.avg < 10.5 && this.scale < 1 && this.held > 600 && (this.lows || 0) < 4) { this.scale = Math.min(1, this.scale * 1.1); this.held = 0; this.resize(); } }
 
   async setMap(id) {
     if (this.map?.id === id) return this.map; const map = loadMap(id), g = await buildWorld(map); if (this.world) { this.world.removeFromParent(); this.world.userData.dispose(); } this.world = g; this.scene.add(g); this.map = map; applyEnv(map); this.vm.light(map); this.r.toneMappingExposure = map.exposure || 1;

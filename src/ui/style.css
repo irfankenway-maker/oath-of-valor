@@ -61,3 +61,16 @@ body.touchy #sb { inset: 3% 13%; padding: .5em 1em; font-size: .8em; background:
 body.touchy #medal { top: 23%; font-size: .9em; } body.touchy #banner { top: 35%; font-size: .74em; }
 @media (prefers-reduced-motion: reduce) { .screen > *, .go.shine::after { animation: none; } }
 @media (max-height: 430px) { .screen { padding-top: calc(var(--t) + .7em); padding-bottom: calc(var(--b) + .7em); } #home h1 { font-size: 3.7em; } #end h2 { font-size: 2.7em; } }
+
+/* ---------- controller ---------- */
+.pad, .pad * { cursor: none !important; } .pk { display: none !important; } .pad .pk { display: revert !important; } .pad .pads.pk { display: grid !important; } .pad .kk, .pad .stk kbd:not(.pk) { display: none !important; }
+kbd { font: 700 .92em/1 "Saira Semi Condensed"; } #hints kbd, #quick kbd, .pads kbd, #kc kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75em; padding: 0 .4em; border-radius: 1em; background: var(--cream); color: var(--ink); }
+.pad .screen :focus { outline: 3px solid var(--amber); outline-offset: 3px; box-shadow: 0 0 0 9px rgba(255,181,71,.22); } .pad .screen .go:focus { outline-offset: 6px; } .pad .list :focus { outline-offset: -3px; box-shadow: none; background: rgba(255,241,220,.2); } .pad .list .item:focus { transform: translateX(.35em); }
+#hints { position: fixed; z-index: 25; right: 1.8em; bottom: .7em; display: flex; gap: 1.1em; font-size: .9em; font-weight: 600; pointer-events: none; text-shadow: 0 1px 4px rgba(10,10,30,.8); } #hints span { display: inline-flex; align-items: center; gap: .4em; } #hints span:has(kbd:only-child) { margin-right: -.7em; }
+.pad .screen { padding-bottom: calc(var(--b) + 3em); } .pad .opts { grid-template-columns: 1fr; width: min(100%, 34em); } .pad .opts label { min-height: 2.25em; padding-right: .5em; }
+#paused .pads { grid-template-columns: repeat(2, max-content); gap: .3em 2.4em; margin-top: .6em; } .pads span { display: flex; align-items: center; gap: .6em; } .pads kbd { min-width: 3em; font-size: .85em; }
+#quick { left: 50%; bottom: 24%; transform: translateX(-50%); display: grid; grid-template-columns: 1fr 1fr; gap: .4em 1.6em; background: rgba(23,26,56,.86); padding: .8em 1.1em; animation: say .18s var(--out); font-weight: 600; } #quick p { display: flex; align-items: center; gap: .5em; }
+.keys { position: fixed; inset: 0; z-index: 3; background: rgba(23,26,56,.95); display: grid; place-content: center; justify-items: center; gap: .9em; animation: none !important; } .keys output { font: 800 3em/1 "Saira Extra Condensed"; color: var(--amber); min-height: 1em; white-space: pre; } .keys div { display: grid; grid-template-columns: repeat(10, 3em); gap: .35em; } .keys button { min-height: 2.7em; padding: 0 1em; text-align: center; background: rgba(255,241,220,.12); font-weight: 700; } .keys p { display: flex; gap: .5em; }
+/* The Steam Deck build also runs docked on a TV, so everything grows with the screen. */
+.deck { --u: clamp(15px, 2.65vmin, 60px); }
+.pad .opts label { min-height: 2.06em; } .pad #settings { gap: .5em; } .pad #settings h2 { font-size: 2.4em; } .pad #settings .go { min-height: 2.2em; } .pad .hbtn { display: none; }
