@@ -1,0 +1,1 @@
+{"name":"oath-of-valor","private":true,"version":"0.1.0","type":"module","scripts":{"dev":"vite --port 3000","build":"vite build","bake":"node scripts/bake.js","preview":"vite preview --port 3000","test":"node --test"},"dependencies":{"@fontsource/saira-extra-condensed":"^5.3.1","@fontsource/saira-semi-condensed":"^5.3.1","three":"^0.188.0"},"devDependencies":{"vite":"^8.4.5"}}

@@ -1,0 +1,74 @@
+// Menus: home, armoury, lobby, settings, pause, results.
+import { I, badge } from './icons.js';
+import { ATTACH, PERKS, PRIMARIES, SECONDARIES, WEAPONS, buildWeapon, canAttach, rankName, xpFor } from '../sim/weapons.js';
+import { MODES } from '../sim/match.js';
+import { MAP_LIST } from '../sim/maps.js';
+import { attOpen, gunKills, loadout, perkOpen, profile as P, save, unlocked } from '../profile.js';
+import { esc, line, table } from './hud.js';
+import { isTouch } from '../input.js';
+import { play, ui } from '../audio.js';
+const root = document.getElementById('screens'); let cur = null;
+export const current = () => cur?.id || '';
+export function close() { if (!cur) return; const c = cur; cur = null; c.classList.add('off'); setTimeout(() => c.remove(), 230); }
+function open(id, html, cls = '') { close(); const s = document.createElement('section'); s.id = id; s.className = `screen ${cls}`; s.innerHTML = html; [...s.children].forEach((c, i) => { c.style.animationDelay = `${i * 60}ms`; }); root.append(s); cur = s; return s; }
+root.addEventListener('click', (e) => { if (e.target.closest('button')) ui('tap'); });
+const pct = () => P.xp / xpFor(P.level);
+
+export function home(cb) {
+  const l = loadout(), s = open('home', `<div class="col"><h1><span>Oath of</span><span>Valor</span></h1><div class="modes" role="group" aria-label="Game mode">${Object.entries(MODES).map(([k, m]) => `<button class="mode" data-m="${k}" aria-pressed="${P.mode === k}"><b>${m.name}</b><small>${m.blurb}</small></button>`).join('')}</div><div class="acts"><button class="go shine" data-a="play">Find match</button><button class="txt" data-a="settings">${I.gear}Settings</button></div></div>
+  <div class="side"><div class="card">${badge(P.level)}<input maxlength="14" value="${esc(P.name)}" placeholder="Enter your name" aria-label="Your name" spellcheck="false" autocomplete="off"><span>Level ${P.level}, ${rankName(P.level)}${P.stats.matches ? `. ${P.stats.wins} wins from ${P.stats.matches}` : ''}</span><div class="xp"><i style="transform:scaleX(${pct()})"></i></div></div><button class="kitbtn" data-a="armory"><b>${WEAPONS[l.primary].name}</b><span>${l.name} class. Change loadout</span></button></div>`);
+  s.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.m) { P.mode = b.dataset.m; save(); s.querySelectorAll('.mode').forEach((x) => x.setAttribute('aria-pressed', x === b)); } else cb[b.dataset.a]?.(); };
+  const i = s.querySelector('input'); i.onchange = i.onblur = () => { P.name = i.value.trim().slice(0, 14); save(); }; i.onkeydown = (e) => { if (e.key === 'Enter') i.blur(); };
+}
+
+let tab = 'primary';
+export function armory(cb) {
+  const s = open('armory', `<div class="left"><div class="acts"><button class="txt" data-a="back">${I.back}Back</button></div><div class="tabs cls" role="tablist">${P.classes.map((c, i) => `<button role="tab" data-c="${i}">${c.name}</button>`).join('')}</div><div class="tabs what" role="tablist">${[['primary', 'Primary'], ['att', 'Attachments'], ['secondary', 'Sidearm'], ['perk', 'Perk']].map(([k, n]) => `<button role="tab" data-t="${k}">${n}</button>`).join('')}</div><div class="list"></div></div><div class="right"><div class="about"></div><div class="statz"></div></div>`);
+  const draw = () => {
+    const l = loadout(), g = tab === 'secondary' ? l.secondary : l.primary, att = tab === 'secondary' ? l.sAtt : l.pAtt, w = buildWeapon(g, att), b = WEAPONS[g];
+    s.querySelectorAll('.cls button').forEach((x) => x.setAttribute('aria-selected', +x.dataset.c === P.cls)); s.querySelectorAll('.what button').forEach((x) => x.setAttribute('aria-selected', x.dataset.t === tab));
+    const it = (k, name, sub, on, open, why) => `<button class="item ${open ? '' : 'no'}" data-i="${k}" aria-pressed="${on}"><b>${name}</b><small>${sub}</small>${open ? '' : `<em>${I.lock}${why}</em>`}</button>`;
+    s.querySelector('.list').innerHTML = tab === 'primary' ? PRIMARIES.map((k) => it(k, WEAPONS[k].name, WEAPONS[k].cls + (gunKills(k) ? `, ${gunKills(k)} kills` : ''), l.primary === k, unlocked(k), `Level ${WEAPONS[k].lvl}`)).join('')
+      : tab === 'secondary' ? SECONDARIES.map((k) => it(k, WEAPONS[k].name, WEAPONS[k].blurb, l.secondary === k, unlocked(k), `Level ${WEAPONS[k].lvl}`)).join('')
+        : tab === 'perk' ? Object.entries(PERKS).map(([k, p]) => it(k, p.name, p.blurb, l.perk === k, perkOpen(k), `Level ${p.lvl}`)).join('')
+          : Object.entries(ATTACH).filter(([k]) => canAttach(l.primary, k)).map(([k, a]) => it(k, a.name, a.blurb, l.pAtt.includes(k), attOpen(l.primary, k), `${gunKills(l.primary)}/${a.kills} kills`)).join('');
+    s.querySelector('.about').innerHTML = `<h2>${w.name}</h2><p>${b.blurb}</p>`; const cl = (v) => Math.max(0.06, Math.min(1, v)).toFixed(2), dps = w.dmg[0] * (w.pellets || 1);
+    const rows = [['Damage', cl(dps / 110)], ['Fire rate', cl(w.rpm / 950)], ['Range', cl(w.range[1] / 80)], ['Control', cl(1 - (w.kick[0] + w.kick[1]) / 2.4)], ['Mobility', cl((w.move - 0.75) / 0.32)], ['Magazine', cl(w.mag / 60)]], z = s.querySelector('.statz'); if (!z.children.length) z.innerHTML = rows.map(([n, v]) => `<span>${n}</span><i style="--v:${v}"></i>`).join(''); else rows.forEach(([, v], i) => z.children[i * 2 + 1].style.setProperty('--v', v)); cb.gun(g, att);
+  };
+  s.onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return; const l = loadout(), d = b.dataset; if (d.a) return cb.back(); if (d.c) P.cls = +d.c; if (d.t) tab = d.t;
+    if (d.i) { const k = d.i; if (b.classList.contains('no')) { ui('back'); b.animate([{ transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'none' }], 160); return; } if (tab === 'primary') { l.primary = k; l.pAtt = l.pAtt.filter((a) => attOpen(k, a)); } else if (tab === 'secondary') { l.secondary = k; l.sAtt = []; } else if (tab === 'perk') l.perk = k; else if (l.pAtt.includes(k)) l.pAtt = l.pAtt.filter((a) => a !== k); else l.pAtt = [...l.pAtt.filter((a) => ATTACH[a].type !== ATTACH[k].type), k]; play(tab === 'att' ? 'magIn' : 'bolt', { gain: 0.5 }); } save(); draw();
+  };
+  draw();
+}
+
+export function lobby(cb, mode) {
+  const s = open('lobby', `<header><h2></h2><div class="acts"><button class="txt" data-a="kit">Loadout</button><button class="txt" data-a="leave">Leave</button></div></header><div class="cols"><div class="who"></div><div class="votes">${MAP_LIST.map((m) => `<button class="vote" data-v="${m.id}" aria-pressed="false" style="background-image:url(/maps/${m.id}.jpg)"><b>${m.name}</b><strong>0</strong></button>`).join('')}</div></div><div class="log" style="height:4.4em"></div>`);
+  const n = MODES[mode].size, who = s.querySelector('.who'); who.style.gridTemplateRows = `repeat(${n / 2}, 1fr)`; who.innerHTML = Array(n).fill('<div class="pl"></div>').join('');
+  s.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a) cb[b.dataset.a](); if (b.dataset.v) { s.querySelectorAll('.vote').forEach((x) => x.setAttribute('aria-pressed', x === b)); cb.vote(b.dataset.v); } };
+  return {
+    head: (t) => { const h = s.querySelector('h2'); if (h.textContent !== t) h.textContent = t; },
+    slot: (i, p, me) => { const d = who.children[i]; if (!p) { d.className = 'pl'; d.innerHTML = ''; return; } d.className = `pl in ${me ? 'me' : ''}`; d.innerHTML = `${badge(p.level)}<span>${p.clan && !me ? `[${p.clan}] ` : ''}${esc(p.name)}</span><small>${p.ping} ms</small>`; },
+    votes: (v) => { s.querySelectorAll('.vote').forEach((b) => { const t = b.querySelector('strong'), q = String(v[b.dataset.v] || 0); if (t.textContent !== q) { t.textContent = q; t.classList.remove('bump'); void t.offsetWidth; t.classList.add('bump'); } }); },
+    win: (id) => s.querySelectorAll('.vote').forEach((b) => b.classList.toggle('win', b.dataset.v === id)),
+    say: (name, text) => { const l = s.querySelector('.log'), p = document.createElement('p'); p.innerHTML = name ? `<b class="them">${esc(name)}:</b> ${esc(text)}` : `<span class="sys">${esc(text)}</span>`; l.append(p); while (l.children.length > 3) l.firstChild.remove(); },
+  };
+}
+
+const OPT = [['sens', 'Look speed', 0.3, 2.5], ['adsSens', 'Look speed while aiming', 0.3, 1.5], ['fov', 'Field of view', 50, 80], ['assist', 'Aim assist'], ['auto', 'Fire by itself when on target'], ['invert', 'Invert up and down'], ['sfx', 'Sound effects'], ['music', 'Music'], ['voice', 'Radio and announcer voices'], ['clean', 'Hide swearing in chat'], ['buzz', 'Vibration']];
+export function settings(cb) {
+  const s = open('settings', `<h2>Settings</h2><div class="opts">${OPT.map(([k, n, a, b]) => `<label>${n}${a !== undefined ? `<input type="range" data-k="${k}" min="${a}" max="${b}" step="${b > 10 ? 1 : 0.05}" value="${P.set[k]}">` : `<input type="checkbox" data-k="${k}" ${P.set[k] ? 'checked' : ''}>`}</label>`).join('')}<label>Graphics<span class="tabs" style="margin:0">${['auto', 'high', 'low'].map((q) => `<button data-q="${q}" aria-selected="${P.set.quality === q}">${q[0].toUpperCase() + q.slice(1)}</button>`).join('')}</span></label></div><button class="go" data-a="back">Done</button>`, 'dim');
+  s.oninput = (e) => { const k = e.target.dataset.k; if (!k) return; P.set[k] = e.target.type === 'checkbox' ? e.target.checked : +e.target.value; save(); cb.changed(k); };
+  s.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.q) { P.set.quality = b.dataset.q; save(); s.querySelectorAll('[data-q]').forEach((x) => x.setAttribute('aria-selected', x === b)); cb.changed('quality'); } else cb.back(); };
+}
+export function paused(cb) {
+  const s = open('paused', `<h2>Paused</h2><button class="go" data-a="resume">Resume</button><button class="txt" data-a="settings">${I.gear}Settings</button><button class="txt" data-a="leave">${I.back}Leave match</button>${isTouch ? '' : '<p>WASD move, mouse aim, right mouse sights, Shift sprint, C crouch or slide, Space jump, R reload, Q swap, G grenade, V knife, X streak, T chat, Tab scores</p>'}`, 'dim'); s.onclick = (e) => { const b = e.target.closest('button'); if (b) cb[b.dataset.a](); };
+}
+
+export function results(cb, m, res) {
+  const { from, to, news } = res.award, s = open('end', `<header><h2 class="${res.win ? 'me' : res.draw ? '' : 'them'}">${res.title}</h2><div class="pts">${res.line}</div></header><div class="cols"><div class="tb">${table(m)}</div><div class="rightc"><div class="prog"><div class="row">${badge(from.level)}<div class="xp"><i style="transform:scaleX(${from.xp / xpFor(from.level)})"></i></div><b class="big">+0</b></div><span class="lv">Level ${from.level}, ${rankName(from.level)}</span></div><div class="news"></div><div class="log"></div></div></div><div class="acts"><button class="go shine" data-a="next">Next match</button><button class="txt" data-a="armory">Loadout</button><button class="txt" data-a="leave">Leave lobby</button></div>`);
+  s.onclick = (e) => { const b = e.target.closest('button'); if (b) cb[b.dataset.a]?.(); };
+  const bar = s.querySelector('.prog .xp i'), big = s.querySelector('.big'), lv = s.querySelector('.lv'), prog = s.querySelector('.prog'), total = res.xp; let lvl = from.level, xp = from.xp, given = 0, t0 = performance.now() + 700, lastT = 0;
+  const tick = (now) => { if (!s.isConnected) return; const u = Math.min(1, Math.max(0, (now - t0) / 1900)), e = 1 - (1 - u) ** 2, want = Math.round(total * e), d = want - given; given = want; xp += d; if (d > 0 && now - lastT > 70) { lastT = now; ui('xp'); } while (xp >= xpFor(lvl) && lvl < to.level) { xp -= xpFor(lvl); lvl++; ui('level'); prog.classList.remove('up'); void prog.offsetWidth; prog.classList.add('up'); prog.querySelector('.badge').outerHTML = badge(lvl); lv.textContent = `Level ${lvl}, ${rankName(lvl)}`; } bar.style.transform = `scaleX(${Math.min(1, xp / xpFor(lvl))})`; big.textContent = `+${given}`; if (u < 1) requestAnimationFrame(tick); else news.slice(0, 3).forEach((n, i) => { const p = document.createElement('p'); p.textContent = `Unlocked: ${n.text}`; p.style.animationDelay = `${i * 0.25}s`; s.querySelector('.news').append(p); setTimeout(() => ui('medal'), i * 250); }); }; requestAnimationFrame(tick);
+  return { say: (e, text, team) => { const l = s.querySelector('.log'), p = document.createElement('p'); p.innerHTML = line(e, text, team); l.append(p); while (l.children.length > 7) l.firstChild.remove(); }, sys: (t) => { const l = s.querySelector('.log'), p = document.createElement('p'); p.className = 'sys'; p.textContent = t; l.append(p); } };
+}

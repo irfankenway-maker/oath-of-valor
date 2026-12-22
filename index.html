@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Oath of Valor</title>
+<meta name="description" content="Fast team firefights on three maps, with a lobby full of characters.">
+<meta name="theme-color" content="#171a38">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png">
+</head>
+<body>
+<canvas id="gl" aria-label="Oath of Valor game view"></canvas>
+<div id="fade"></div>
+<div id="hud" hidden></div>
+<div id="touch" hidden></div>
+<div id="screens"></div>
+<div id="turn"><svg viewBox="0 0 24 24"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 3v14h10V5z"/></svg><p>Turn your phone sideways to play</p></div>
+<div id="boot"><h1>Oath of Valor</h1><div class="bar"><i></i></div></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

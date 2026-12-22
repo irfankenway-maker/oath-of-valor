@@ -1,0 +1,23 @@
+// What the player keeps between matches. Stored on this device only.
+import { ATTACH, MAX_LEVEL, PERKS, WEAPONS, canAttach, xpFor } from './sim/weapons.js';
+const KEY = 'oath-of-valor-1';
+const base = () => ({
+  name: '', xp: 0, level: 1, guns: {}, mode: 'tdm', cls: 0, mmr: 0.24, map: 'market', seen: {},
+  classes: [{ name: 'Rifleman', primary: 'carbine', pAtt: [], secondary: 'p9', sAtt: [], perk: 'runner' }, { name: 'Runner', primary: 'wasp', pAtt: [], secondary: 'p9', sAtt: [], perk: 'runner' }, { name: 'Custom', primary: 'carbine', pAtt: [], secondary: 'p9', sAtt: [], perk: 'runner' }],
+  stats: { matches: 0, wins: 0, kills: 0, deaths: 0, best: 0, heads: 0 }, set: { sens: 1, adsSens: 0.75, assist: true, auto: false, invert: false, sfx: true, music: true, voice: true, buzz: true, quality: 'auto', clean: false, fov: 62 },
+});
+let P = base(); try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) P = { ...P, ...s, stats: { ...P.stats, ...s.stats }, set: { ...P.set, ...s.set } }; } catch { /* first run */ }
+export const profile = P;
+export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch { /* private mode */ } };
+export const gunKills = (w) => P.guns[w] || 0;
+export const unlocked = (w) => P.level >= WEAPONS[w].lvl;
+export const attOpen = (w, a) => canAttach(w, a) && gunKills(w) >= ATTACH[a].kills;
+export const perkOpen = (k) => P.level >= PERKS[k].lvl;
+export const loadout = () => P.classes[P.cls];
+// Adds match results and says what opened up.
+export function award(xp, killsBy) {
+  const from = { level: P.level, xp: P.xp }, news = []; P.xp += xp;
+  while (P.level < MAX_LEVEL && P.xp >= xpFor(P.level)) { P.xp -= xpFor(P.level); P.level++; for (const [k, w] of Object.entries(WEAPONS)) if (w.lvl === P.level) news.push({ kind: 'gun', id: k, text: w.name }); for (const [k, w] of Object.entries(PERKS)) if (w.lvl === P.level) news.push({ kind: 'perk', id: k, text: w.name }); }
+  for (const [w, n] of Object.entries(killsBy)) { if (!WEAPONS[w]) continue; const a = gunKills(w), b = a + n; P.guns[w] = b; for (const [k, t] of Object.entries(ATTACH)) if (canAttach(w, k) && a < t.kills && b >= t.kills) news.push({ kind: 'att', id: k, gun: w, text: `${t.name} for ${WEAPONS[w].name}` }); }
+  save(); return { from, to: { level: P.level, xp: P.xp }, news };
+}
