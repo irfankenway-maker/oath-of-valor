@@ -15,7 +15,7 @@ app.whenReady().then(() => {
   // Pointer lock needs a click. Starting a match with a button isn't one, so grant it here for gyro and trackpad aiming.
   ipcMain.on('lock', () => w.webContents.executeJavaScript("document.getElementById('gl').requestPointerLock()?.catch?.(() => {}); 0", true).catch(() => {}));
   ipcMain.on('quit', () => app.quit()); ipcMain.on('restart', update.restart);
-  update.watch((u) => { if (!w.isDestroyed()) w.webContents.send('update', u); });
+  let news = null; update.watch((u) => { news = u; if (!w.isDestroyed()) w.webContents.send('update', u); }); w.webContents.on('did-finish-load', () => news && w.webContents.send('update', news)); // switching Free Play reloads the page
   w.webContents.on('render-process-gone', (_, d) => { if (d.reason !== 'clean-exit') w.reload(); });
   w.loadURL(HOME + (process.env.OATH_QUERY || ''));
   dress({ pictures: path.join(__dirname, 'art'), word: 'oathofvalor', data: app.getPath('userData') });   // its own pictures in the Steam library

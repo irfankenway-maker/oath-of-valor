@@ -1,13 +1,17 @@
 // What the player keeps between matches. Stored on this device only.
 import { ATTACH, CLASSES, CLS, MAX_LEVEL, PERKS, WEAPONS, canAttach, xpFor } from './sim/weapons.js';
-const KEY = 'oath-of-valor-1';
+// Free Play has a save of its own, so switching it on and off never touches the usual rank and progress.
+const MAIN = 'oath-of-valor-1', SIDE = 'oath-of-valor-free', WHICH = 'oath-of-valor-mode'; const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+export const freePlay = !!globalThis.window?.deck && read(WHICH) === 'free', KEY = freePlay ? SIDE : MAIN;
+export const switchFree = () => { save(); try { localStorage.setItem(WHICH, JSON.stringify(freePlay ? '' : 'free')); } catch { return; } location.reload(); };
 const fresh = () => CLS.map((k) => ({ cls: k, name: CLASSES[k].name, primary: CLASSES[k].gun, pAtt: [], secondary: 'p9', sAtt: [], perk: 'runner' }));
 const base = () => ({
   name: '', xp: 0, level: 1, guns: {}, mode: 'dom', cls: 0, tune: 0, map: 'market', seen: {},
   classes: fresh(),
   stats: { matches: 0, wins: 0, kills: 0, deaths: 0, best: 0, heads: 0 }, set: { sens: 1, adsSens: 0.75, assist: true, auto: false, invert: false, sfx: true, music: true, voice: true, buzz: true, quality: 'auto', clean: false, fov: 62, hud: 1, btn: 1, see: 0.85, level: 'normal', tags: true, pick: '', lay: {} },
 });
-let P = base(); try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) P = { ...P, ...s, stats: { ...P.stats, ...s.stats }, set: { ...P.set, ...s.set } }; } catch { /* first run */ }
+let P = base(); { const s = read(KEY); if (s) P = { ...P, ...s, stats: { ...P.stats, ...s.stats }, set: { ...P.set, ...s.set } }; else if (freePlay) Object.assign(P.set, read(MAIN)?.set, { assist: true, auto: true, pick: '' }); }
+if (freePlay) { P.level = MAX_LEVEL; P.xp = 0; P.set.clean = true; P.guns = Object.fromEntries(Object.keys(WEAPONS).map((w) => [w, Math.max(P.guns[w] || 0, 9999)])); }
 // Version 1.3.0 started everybody on Hard, which was too hard. This moves them to Normal once.
 if (!P.fair) { if (P.set.level === 'hard') { P.set.level = 'normal'; P.tune = 0; } P.fair = 1; }
 // Saved before there were classes: every gun goes to the class that carries it now, with its attachments and perk.

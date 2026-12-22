@@ -138,7 +138,7 @@ export const Garage = {
   },
 
   hurtVehicle(v, a, dmg, w) {
-    if (!v.alive || dmg <= 0 || this.state !== 'live' || (a && v.team >= 0 && v.seats.some(Boolean) && (a.team === v.team))) return; v.hp -= dmg; v.hitAt = this.time; if (a) v.by = a; this.emit({ t: 'vhit', v, a, dmg, w, dead: v.hp <= 0 }); if (v.hp <= 0) this.blow(v, a, w);
+    if (!v.alive || dmg <= 0 || this.state !== 'live' || (a && v.team >= 0 && v.seats.some(Boolean) && (a.team === v.team))) return; if (this.boost) dmg *= (v.seats.some((o) => o?.isPlayer) ? this.boost.armour : 1) * (a?.isPlayer ? this.boost.dmg : 1); v.hp -= dmg; v.hitAt = this.time; if (a) v.by = a; this.emit({ t: 'vhit', v, a, dmg, w, dead: v.hp <= 0 }); if (v.hp <= 0) this.blow(v, a, w);
   },
   blow(v, a, w) {
     v.alive = false; v.hp = 0; v.deadAt = this.time; const crew = v.seats.filter(Boolean), foe = a && crew.some((o) => !this.friends(a, o)); v.seats.fill(null); this.emit({ t: 'vboom', v, a, w, crew: crew.length });

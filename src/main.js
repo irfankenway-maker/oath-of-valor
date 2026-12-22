@@ -5,16 +5,16 @@ import './ui/style.css';
 import * as THREE from 'three';
 import { Match, MODES, playersOn } from './sim/match.js';
 import { MAP_LIST } from './sim/maps.js';
-import { makePersona } from './sim/personas.js';
+import { calm, makePersona } from './sim/personas.js';
 import { killName } from './sim/weapons.js';
-import { learn, setLevel } from './sim/levels.js';
+import { learn, setLevel, setFree } from './sim/levels.js';
 import { SHOT } from './sim/world.js';
 import { F, snap } from './view/soldier.js';
 import { V as VR, snapVehicle } from './view/garage.js';
 import { Stage } from './view/stage.js';
 import { minimapImage } from './view/worldview.js';
 import { ambience, ear, engines, initAudio, play, say, setMusic, suspend, ui, vol } from './audio.js';
-import { award, loadout, profile as P, save } from './profile.js';
+import { award, loadout, profile as P, save, switchFree, freePlay } from './profile.js';
 import { clearInput, held, initInput, isTouch, lock, press, read, state as input, touch } from './input.js';
 import { B, initPad, isDown, mute, pad, poll, rumble } from './pad.js';
 import { step as menuPad } from './ui/padnav.js';
@@ -29,6 +29,7 @@ const canvas = document.getElementById('gl'), fadeEl = document.getElementById('
 const stage = new Stage(canvas), STEP = 1 / 60, N = F.N, R = Math.random, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t;
 const wrap = (a) => { a = (a + Math.PI) % 6.283185; return a < 0 ? a + Math.PI : a - Math.PI; }, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const V = () => new THREE.Vector3(), v1 = V(), v2 = V(), hudState = { v: V(), f: 0, fov: 62, over: null, scope: false, gun: null, zoom: 0 };
+calm.on = freePlay;
 let mode = 'boot', m = null, chain = 0, chainAt = -9, later = [], acc = 0, prev, cur, view, T = 0, busy = false, people = [], taken = new Set(), panel = null, killsBy = {}, recT = 0, rec = [], cam3 = null, kc = null, pend = null, lit = 1, litT = 0, flip = false, endT = 0, paused = false, lookV = [0, 0], shownBoard = false, autoplay = Q.has('autoplay'), over = null, ctxLost = false;
 
 /* ---------- menus and lobby ---------- */
@@ -39,7 +40,7 @@ const me = () => ({ name: myName(), clan: '', style: 'me', level: P.level, ping:
 function menuGun() { const l = loadout(); stage.menuGun(l.primary, l.pAtt); }
 function goHome() { mode = 'menu'; m = null; people = []; bench = []; taken = new Set(); hud.show(false); spot.close(); engines([]); ambience(''); setMusic(''); setMusic(P.set.music ? 'menu' : ''); stage.setMenu(); menuGun(); scr.home(homeCb); }
 const openArmory = (back) => { mode = 'armory'; scr.armory({ gun: (g, a) => stage.menuGun(g, a), back }); };
-const homeCb = { play: () => find(), maps: () => scr.maps({ back: () => scr.home(homeCb) }), settings: () => scr.settings({ back: () => scr.home(homeCb), changed, hud: hud.show, maps: true }), armory: () => openArmory(() => { mode = 'menu'; menuGun(); scr.home(homeCb); }), quit: () => window.deck?.quit(), restart: () => window.deck?.restart() };
+const homeCb = { play: () => find(), maps: () => scr.maps({ back: () => scr.home(homeCb) }), settings: () => scr.settings({ back: () => scr.home(homeCb), changed, hud: hud.show, maps: true }), armory: () => openArmory(() => { mode = 'menu'; menuGun(); scr.home(homeCb); }), quit: () => window.deck?.quit(), restart: () => window.deck?.restart(), free: switchFree };
 function changed(k) { applySound(); if (k === 'tags') layout.apply(); if (k === 'quality') stage.quality(P.set.quality); if (k === 'music') { setMusic(''); if (P.set.music && !m) setMusic('menu'); } }
 
 let lobbyId = 0, bench = [], lastThree = [];
@@ -65,7 +66,7 @@ async function start(mapId) {
   // Two sides of about equal skill, with the player always in blue.
   const half = (people.length + 1) / 2, pool = [...people].sort((a, b) => b.skill - a.skill), a = [], b = []; pool.forEach((p, i) => ((i % 4 === 0 || i % 4 === 3) && a.length < half ? b.length < half ? b : a : a.length < half - 1 ? a : b).push(p));
   const players = [{ p: me(), isPlayer: true, team: 0 }, ...a.map((p) => ({ p, team: 0 })), ...b.map((p) => ({ p, team: 1 }))]; while (players.filter((q) => q.team === 0).length > half) players[players.findLastIndex((q) => q.team === 0)].team = 1;
-  const lv = setLevel(P.set.level, P.tune, players, md === 'ffa' ? undefined : 0); m = new Match({ map, mode: md, players, flip, ease: lv.ease * (isTouch ? 1.08 : pad.on ? 1.05 : 1), soft: lv.soft * (isTouch ? 1.06 : pad.on ? 1.04 : 1), loadout: { ...l, pAtt: [...l.pAtt], sAtt: [...l.sAtt] } });
+  const side = md === 'ffa' ? undefined : 0, lv = freePlay ? setFree(players, side) : setLevel(P.set.level, P.tune, players, side); m = new Match({ map, mode: md, players, flip, boost: lv.boost, kind: freePlay, ease: lv.ease * (isTouch ? 1.08 : pad.on ? 1.05 : 1), soft: lv.soft * (isTouch ? 1.06 : pad.on ? 1.04 : 1), loadout: { ...l, pAtt: [...l.pAtt], sAtt: [...l.sAtt] } });
   m.player.tapHold = isTouch; stage.setMatch(m); killsBy = {}; rec = []; kc = null; cam3 = null; over = null; endT = 0; later = []; chainAt = -9; panel = null; acc = 0; cur = new Float32Array((m.ents.length + m.vehicles.length) * N); snapAll(cur); prev = cur.slice(); view = cur.slice(); hud.reset(m, minimapImage(map)); hud.show(true); clearInput(); input.active = true; mode = 'play'; paused = false; lit = 1;
   if (autoplay) { const { Bot } = await import('./sim/bot.js'); const p = m.player; p.p.skill = +(Q.get('skill') || 0.6); p.p.aggro = 0.7; p.p.fav = l.primary; p.bot = new Bot(m, p); }
   setMusic(''); ambience(map.weather === 'rain' ? 'rain' : 'wind'); frame.warm = 3; stage.poseMen(m, cur, 0, 0.016); try { await stage.r.compileAsync(stage.scene, stage.cam); await stage.r.compileAsync(stage.vm.scene, stage.vm.cam); } catch { /* compiles on first draw */ }
@@ -154,7 +155,7 @@ function mix(a, b, t, out) {
 
 function finish(ev) { over = { at: m.time, win: m.won(m.player) && !ev.draw, draw: ev.draw, t: 0, kill: m.lastKill && m.time - m.lastKill.at < 5 ? m.lastKill : null }; setMusic(''); engines([]); spot.close(); ui(over.win ? 'win' : 'lose'); clearInput(); announce(ev.draw ? 'Draw' : over.win ? 'Victory. Good work' : 'We lost this one'); }
 function results() {
-  const p = m.player, r = m.ranking().indexOf(p) + 1, w = over.win, bonus = w ? 600 : 300, xp = p.score + bonus, s = P.stats; s.matches++; if (w) s.wins++; s.kills += p.kills; s.deaths += p.deaths; s.heads += p.heads; s.best = Math.max(s.best, p.best); if (!autoplay) P.tune = learn(P.tune, p.kills, p.deaths);
+  const p = m.player, r = m.ranking().indexOf(p) + 1, w = over.win, bonus = w ? 600 : 300, xp = p.score + bonus, s = P.stats; s.matches++; if (w) s.wins++; s.kills += p.kills; s.deaths += p.deaths; s.heads += p.heads; s.best = Math.max(s.best, p.best); if (!autoplay && !freePlay) P.tune = learn(P.tune, p.kills, p.deaths);
   const aw = award(xp, killsBy); input.active = false; document.exitPointerLock?.(); hud.show(false); hud.killcam(false); mode = 'end'; if (P.set.music) setMusic('menu');
   // Some people leave after a match
   const gone = people.filter(() => R() < 0.14).slice(0, 3); people = people.filter((q) => !gone.includes(q)); gone.forEach((q) => taken.delete(q.name));

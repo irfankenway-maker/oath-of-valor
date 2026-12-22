@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMap, MAP_LIST } from '../src/sim/maps.js';
 import { Match, playersOn, rules } from '../src/sim/match.js';
-import { LEVELS, learn, setLevel } from '../src/sim/levels.js';
-import { makePersona, zoneName } from '../src/sim/personas.js';
+import { LEVELS, learn, setLevel, setFree } from '../src/sim/levels.js';
+import { KIND, makePersona, zoneName } from '../src/sim/personas.js';
 import { ATTACH, WEAPONS, buildWeapon, canAttach, CLS, xpFor } from '../src/sim/weapons.js';
 const make = (id, mode, human = false) => { const t = new Set(), map = loadMap(id), n = playersOn(mode, map.size); return new Match({ map, mode, loadout: { primary: 'carbine', pAtt: [], secondary: 'p9', sAtt: [], perk: 'runner' }, players: Array.from({ length: n }, (_, i) => ({ p: makePersona(t, 0.5), team: i % 2, isPlayer: human && !i })) }); };
 const run = (m, s, f = () => {}) => { const end = m.time + s; while (m.time < end && m.state !== 'over') { m.step(1 / 60); f(m.drain()); } };
@@ -66,4 +66,10 @@ test('with aim first off, the shot is immediate', () => { const m = make('market
 test('harder levels make everybody better, the other side most of all, and good matches push it up', () => {
   const ps = [0, 1].flatMap((team) => Array.from({ length: 40 }, () => ({ p: makePersona(new Set(), 0.5), team }))), avg = (t) => ps.filter((q) => q.team === t).reduce((s, q) => s + q.p.skill, 0) / 40; let was = 0, soft = 9;
   for (const l of Object.keys(LEVELS)) { const o = setLevel(l, 0, ps, 0); assert.ok(avg(1) > was && o.soft < soft, l); was = avg(1); soft = o.soft; } assert.ok(learn(0, 20, 5) > 0 && learn(0, 2, 15) < 0);
+});
+test('Free Play is very easy, never runs out, and nobody says anything rude', () => {
+  const said = [], ps = Array.from({ length: 16 }, (_, i) => (i ? { p: makePersona(new Set(), 0.5), team: i % 2 } : { p: { name: 'Player', clan: '', skill: 0.5, level: 1, talk: 0 }, team: 0, isPlayer: true })), lv = setFree(ps, 0);
+  const m = new Match({ map: loadMap('foundry'), mode: 'dom', players: ps, ease: lv.ease, soft: lv.soft, boost: lv.boost, kind: true, loadout: { cls: 'assault', primary: 'carbine', pAtt: [], secondary: 'p9', sAtt: [], perk: 'runner' } }); run(m, 5.2);
+  const p = m.player, foe = m.ents.find((e) => e.team === 1); p.shield = 0; const hp = p.hp; m.hurt(p, foe, 40, 'carbine'); assert.equal(hp - p.hp, 10); p.w[0].left = 0; p.nades = 0; m.step(1 / 60); assert.ok(p.w[0].left > 0 && p.nades > 0); m.chat.heard('you are trash');
+  run(m, 200, (es) => said.push(...es.filter((e) => e.t === 'chat').map((e) => e.text.toLowerCase()))); assert.ok(said.length > 10); const all = new Set(Object.values(KIND).flat().map((t) => t.replace(/\{\w+\}/g, '').trim())); for (const t of said) assert.ok(!/\*|wtf|trash|noob|ez\b|loser|sweat/.test(t), t); assert.ok(all.size > 20);
 });

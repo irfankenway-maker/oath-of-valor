@@ -24,7 +24,8 @@ export const TEAMS = [{ name: 'Kestrel', color: '#58b4ea' }, { name: 'Jackal', c
 
 export class Match {
   // players: [{ p: persona, isPlayer, team }], loadout: { primary, pAtt, secondary, sAtt, perk }
-  constructor({ map, mode, players, loadout, ease = 1, soft = 1, flip = false }) {
+  constructor({ map, mode, players, loadout, ease = 1, soft = 1, flip = false, boost = null, kind = false }) {
+    this.boost = boost; // armour: share of damage that reaches the player. dmg: what the player's hits are multiplied by. Ammo and gadgets never run out.
     this.soft = soft; this.sp = flip ? [map.spawns.b, map.spawns.a] : [map.spawns.a, map.spawns.b];
     this.map = map; this.world = map.world; this.mode = mode; this.cfg = rules(mode, map.size); this.reach = Math.max(map.world.hw, map.world.hd); this.ease = ease;
     this.time = 0; this.clock = this.cfg.time; this.state = 'count'; this.count = 5; this.score = [0, 0]; this.events = []; this.intel = []; this.sounds = []; this.nades = []; this.devices = []; this.firstBlood = false; this.calloutT = 0; this.tick = 0; this.leadTeam = -1; this.leadT = 0;
@@ -33,7 +34,7 @@ export class Match {
     this.flags = (flip ? [...map.flags].reverse().map((f, i) => ({ ...f, name: 'ABCDE'[i] })) : map.flags).map((f) => ({ ...f, owner: -1, prog: 0, cap: 0, capTeam: -1 }));
     this.wide = map.size === 's' ? 3.2 : 5; if (mode === 'dom') this.score = [this.cfg.limit, this.cfg.limit]; this.setupVehicles(); this.teams();
     for (const e of this.ents) this.spawn(e, true);
-    this.chat = new Chatter(this);
+    this.chat = new Chatter(this, kind);
   }
   emit(ev) { this.events.push(ev); if (this.chat && ev.t !== 'chat') this.chat.on(ev); }
   drain() { const e = this.events; this.events = []; return e; }
@@ -183,6 +184,7 @@ export class Match {
   act(e, dt) {
     const c = e.cmd, w = e.w[e.cur];
     if (c.fire) e.shield = 0; this.heal(e, dt); e.gadT = Math.max(0, e.gadT - dt); if (c.gad) { c.gad = false; this.gadget(e); } this.stepMarks(e); if (e.doing) { e.ads = Math.max(0, e.ads - dt * 5); e.held = true; return; }
+    if (this.boost && e.isPlayer) { for (const g of e.w) if (g) g.left = g.reserve; e.nades = Math.max(e.nades, 1); e.gadT = Math.min(e.gadT, 3); }
     e.cd -= dt; e.meleeT -= dt; e.bloom = Math.max(0, e.bloom - dt * 7);
     if (e.swapT > 0) e.swapT -= dt;
     const aim = e.aimIn && !e.sprinting && e.reloadT <= 0 && e.swapT <= 0 && e.meleeT <= 0;
@@ -253,6 +255,7 @@ export class Match {
     if (!v.alive || v.shield > 0 || this.state !== 'live') return;
     if (a && a !== v && this.friends(a, v)) return;
     if (v.veh && w !== 'wreck' && !v.veh.D.seats[v.seat].open) return;
+    if (this.boost) dmg *= (v.isPlayer ? this.boost.armour : 1) * (a?.isPlayer && v !== a ? this.boost.dmg : 1);
     v.hp -= dmg; v.hurtAt = this.time; if (a) { v.lastHitBy = a.id; v.damage.set(a.id, (v.damage.get(a.id) || 0) + dmg); }
     this.emit({ t: 'hit', v, a, dmg, head, dead: v.hp <= 0, w });
     if (v.hp <= 0) this.kill(v, a, w, head); else if (R() < 0.05) this.callout(v, 'hit');

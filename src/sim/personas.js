@@ -14,8 +14,9 @@ const CLANS = ['', '', '', '', 'FaZd', 'SG', 'OG', 'GGWP', 'LOL', 'TTV', 'NRG', 
 // Styles: salty and rowdy players trash talk, tactical ones make callouts, wholesome ones say nice shot.
 const STYLES = ['salty', 'cheeky', 'cheeky', 'rowdy', 'rowdy', 'tactical', 'tactical', 'nice', 'quiet', 'clown'];
 
+export const calm = { on: false }; // true: only gentle names
 export function makePersona(taken, skill, forceStyle) {
-  let name; do name = pick(NAMES); while (taken.has(name));
+  let name; do name = pick(NAMES); while (taken.has(name) || (calm.on && /sweat|kill|mom|blaze|reaper|clap|bang/i.test(name)));
   taken.add(name);
   const talent = (R() + R() - 1) * 0.42, s = Math.max(0.05, Math.min(0.98, skill + talent));
   const style = forceStyle || pick(STYLES), level = Math.max(1, Math.min(40, Math.round(s * 30 + (R() - 0.4) * 16))), cls = pick(['assault', 'assault', 'assault', 'engineer', 'engineer', 'engineer', 'support', 'support', 'support', 'recon']);
@@ -79,6 +80,12 @@ const TALKS = [
   [['a', '1v1 after this {b}'], ['b', 'you lost last time'], ['a', 'i was eating']],
   [['a', 'shipment vibes on this map ngl'], ['b', 'nothing is shipment'], ['c', 'good times tho']],
 ];
+// The only lines used when a match is made with `kind`: nothing rude, nothing about losing.
+export const KIND = {
+  hello: ['hi everyone', 'hello', 'good luck', 'have fun'], mode: ['lets go team', 'good luck team'], die: ['oops', 'good one', 'nice shot'], kill: ['nice try', 'good game so far'], streak: ['this is fun', 'yay'], flagCap: ['we got {f}', '{f} is ours'], flagLost: ['lets get {f} back'],
+  ahead: ['great job team', 'keep it up'], behind: ['we can still win this', 'lets go team'], close: ['so close', 'almost there'], win: ['good game', 'well played', 'yay we won'], lose: ['good game', 'that was fun', 'again?'], wreck: ['boom', 'got the truck'], revived: ['thank you', 'thanks for helping'], praise: ['nice one {who}', 'great job {who}', '{who} is so good', 'wow {who}'], reply: ['hi {p}', 'nice', 'good job {p}', 'haha', 'yes', 'lets go {p}'],
+};
+for (const [k, to] of [['dieTo', 'die'], ['snipe', 'die'], ['shotty', 'die'], ['nade', 'die'], ['ran', 'die'], ['tanked', 'die'], ['shut', 'kill']]) KIND[k] = KIND[to];
 const REPLY = [
   [/\b(gg|wp|good game)\b/i, ['gg', 'gg wp', 'ggs', 'rematch?']], [/\b(ez|easy|trash|noob|bad|sit)\b/i, ['ok big man', 'you have 2 kills', 'screenshotting this for later', 'say that again when you lose', 'lol ok', 'wtf did i do', 'talk is cheap {p}']],
   [/\b(hi|hello|hey|yo|sup)\b/i, ['hey {p}', 'yo', 'sup {p}', 'hi hi']], [/\b(lag|ping)\b/i, ['same here', 'its not lag its {p}', 'working fine for me', 'unplug your toaster']],
@@ -107,9 +114,10 @@ export function zoneName(map, x, z) {
 }
 
 export class Chatter {
-  constructor(match) { this.m = match; this.queue = []; this.next = 3; this.busy = new Map(); this.used = []; this.rowdy = 0; }
+  constructor(match, kind = false) { this.kind = kind; this.m = match; this.queue = []; this.next = 3; this.busy = new Map(); this.used = []; this.rowdy = 0; }
 
   line(kind, p, v = {}) {
+    if (this.kind) return KIND[kind] ? this.fill(pick(KIND[kind]), p, v) : null;
     const t = T[kind]; if (!t) return null;
     const own = t[p.style] || [], pool = R() < 0.72 && own.length ? own : (t.any || own);
     if (!pool.length) return null;
@@ -136,7 +144,7 @@ export class Chatter {
 
   on(ev) {
     const m = this.m, team = m.mode !== 'ffa';
-    if (ev.t === 'live') { for (const e of this.bots()) { this.react('hello', e, {}, 0.3, { wait: R() * 5 }); } const e = this.anyone((x) => !team || !m.player || x.team === m.player.team); if (e) this.say(e, pick(T.mode[m.mode]), { team, wait: 3 + R() * 4 }); }
+    if (ev.t === 'live') { for (const e of this.bots()) { this.react('hello', e, {}, 0.3, { wait: R() * 5 }); } const e = this.anyone((x) => !team || !m.player || x.team === m.player.team); if (e) this.say(e, pick(this.kind ? KIND.mode : T.mode[m.mode]), { team, wait: 3 + R() * 4 }); }
     if (ev.t === 'kill') {
       const { a, v } = ev, zone = zoneName(m.map.id, (a || v).x, (a || v).z), who = a?.name;
       const memo = a ? (v.killedBy[a.id] || 0) : 0;
@@ -162,7 +170,7 @@ export class Chatter {
 
   // The human typed something: one or two people answer.
   heard(text) {
-    const p = this.m.player, [, pool] = REPLY.find(([r]) => r.test(text));
+    const p = this.m.player, pool = this.kind ? KIND.reply : REPLY.find(([r]) => r.test(text))[1];
     const n = R() < 0.35 ? 2 : 1, seen = new Set();
     for (let i = 0; i < n; i++) {
       const e = this.anyone((x) => !seen.has(x) && x.p.style !== 'quiet'); if (!e) return; seen.add(e);
@@ -171,6 +179,7 @@ export class Chatter {
   }
 
   talk() { // small talk between two or three people
+    if (this.kind) return;
     const s = this.m.ents.filter((e) => !e.isPlayer).sort(() => R() - 0.5), k = pick(TALKS);
     if (s.length < 3 || this.lastTalk === k) return; this.lastTalk = k;
     const by = { a: s[0], b: s[1], c: s[2] }; let at = this.m.time + 0.5;
