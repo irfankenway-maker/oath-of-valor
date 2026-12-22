@@ -38,7 +38,7 @@
 - On bigger maps (`reach > 32`) players come back near the fight and bots look for enemies after four quiet seconds. Route searches are capped and limited to one new route a step, so steps stay short.
 - The world is drawn in blocks of 24 m so what is out of view is skipped, with baked light in `public/bake/`. Material 18 (`glow`) lights itself. Vertex counts must match the geometry, so re-bake after map edits.
 - Bots walk a navigation grid. `node scripts/mapcheck.mjs` checks it; `node scripts/drivecheck.mjs` shows how vehicles get around and where they park; `node scripts/simcheck.mjs` plays bot-only matches and prints balance numbers.
-- Difficulty is in `src/sim/levels.js` (Easy to Extreme, Hard by default because the owner found the game too easy). `profile.tune` shifts it a little after each match.
+- Difficulty is in `src/sim/levels.js` (Easy to Extreme, Normal by default: the owner found 1.2 far too easy and Hard too hard, so Normal sits between). `profile.tune` shifts it a little after each match.
 - The simulation steps at 60 Hz and frames are interpolated, so 120 Hz phones stay smooth. Resolution drops by itself when frames run long.
 - Test hooks: `render_game_to_text()`, `advanceTime(ms)`, and the URL flags `?map=`, `?mode=`, `?autoplay`, `?fast`, `?touch`, `?play`.
 

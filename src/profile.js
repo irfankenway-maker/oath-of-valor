@@ -5,9 +5,11 @@ const fresh = () => CLS.map((k) => ({ cls: k, name: CLASSES[k].name, primary: CL
 const base = () => ({
   name: '', xp: 0, level: 1, guns: {}, mode: 'dom', cls: 0, tune: 0, map: 'market', seen: {},
   classes: fresh(),
-  stats: { matches: 0, wins: 0, kills: 0, deaths: 0, best: 0, heads: 0 }, set: { sens: 1, adsSens: 0.75, assist: true, auto: false, invert: false, sfx: true, music: true, voice: true, buzz: true, quality: 'auto', clean: false, fov: 62, hud: 1, btn: 1, see: 0.85, level: 'hard', tags: true, pick: '', lay: {} },
+  stats: { matches: 0, wins: 0, kills: 0, deaths: 0, best: 0, heads: 0 }, set: { sens: 1, adsSens: 0.75, assist: true, auto: false, invert: false, sfx: true, music: true, voice: true, buzz: true, quality: 'auto', clean: false, fov: 62, hud: 1, btn: 1, see: 0.85, level: 'normal', tags: true, pick: '', lay: {} },
 });
 let P = base(); try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) P = { ...P, ...s, stats: { ...P.stats, ...s.stats }, set: { ...P.set, ...s.set } }; } catch { /* first run */ }
+// Version 1.3.0 started everybody on Hard, which was too hard. This moves them to Normal once.
+if (!P.fair) { if (P.set.level === 'hard') { P.set.level = 'normal'; P.tune = 0; } P.fair = 1; }
 // Saved before there were classes: every gun goes to the class that carries it now, with its attachments and perk.
 if (!P.classes[0].cls) { const old = P.classes, now = fresh(), i = P.cls; for (const o of [...old.filter((_, j) => j !== i), old[i]]) { const c = o && now.find((q) => WEAPONS[o.primary]?.by.includes(q.cls)); if (c) { Object.assign(c, { primary: o.primary, pAtt: o.pAtt, secondary: o.secondary, sAtt: o.sAtt, perk: o.perk }); P.cls = now.indexOf(c); } } P.classes = now; P.mode = 'dom'; P.set.lay = Object.fromEntries(Object.entries(P.set.lay || {}).filter(([k]) => k !== 'streaks')); }
 export const profile = P;
