@@ -1,4 +1,5 @@
 // Computer players. They use the same commands, guns, speed and recoil as the human.
+import { Crew } from './crew.js';
 const R = Math.random;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const wrap = (a) => { a = (a + Math.PI) % (Math.PI * 2); return a < 0 ? a + Math.PI : a - Math.PI; };
@@ -12,7 +13,7 @@ export class Bot {
   }
   reset() {
     this.path = null; this.i = 0; this.goal = null; this.target = null; this.seen = 0; this.lostAt = -9; this.think = R() * 0.2; this.err = this.err0; this.ex = R() * 9; this.ey = R() * 9; this.hold = 0; this.fireT = 0; this.pause = 0;
-    this.strafe = R() < 0.5 ? 1 : -1; this.strafeT = 0; this.last = null; this.stuck = 0; this.px = this.e.x; this.pz = this.e.z; this.seed = R() * 100; this.lookY = null; this.nadeT = 4 + R() * 12;
+    this.strafe = R() < 0.5 ? 1 : -1; this.strafeT = 0; this.last = null; this.stuck = 0; this.px = this.e.x; this.pz = this.e.z; this.seed = R() * 100; this.lookY = null; this.nadeT = 4 + R() * 12; this.duty = null; this.prey = null; this.lob = null; this.preyT = 1; this.kind = R(); this.rideT = 0; this.inV = null; this.cover = null; this.foe = null;
   }
 
   goto(x, y, z, max) {
@@ -31,7 +32,7 @@ export class Bot {
         if (f.owner !== e.team) s += 24; else if (f.cap && f.capTeam !== e.team) s += 30; else s -= 6;
         if (s > bs) { bs = s; best = f; }
       }
-      this.objective = best; const mine = best.owner === e.team, a = R() * 6.28, r = mine ? 3 + R() * 7 : R() * 1.6;
+      this.objective = best; const mine = best.owner === e.team, a = R() * 6.28, r = mine ? 3 + R() * 7 : R() * m.wide * 0.6;
       const n = nav.near(best.x + Math.cos(a) * r, best.y, best.z + Math.sin(a) * r) || nav.near(best.x, best.y, best.z);
       this.hold = mine ? 2 + R() * 4 : 6; return this.goto(n.x, n.y, n.z);
     }
@@ -61,7 +62,7 @@ export class Bot {
   look() { // perception, about 8 times a second
     const { m, e } = this; let best = null, bs = 1e9;
     for (const o of m.ents) {
-      if (!o.alive || o === e || m.friends(e, o) || o.shield > 0) continue;
+      if (!o.alive || o === e || m.friends(e, o) || o.shield > 0 || (o.veh && !o.veh.D.seats[o.seat].open)) continue;
       if (!this.sees(o)) continue;
       const d = Math.hypot(o.x - e.x, o.z - e.z), s = d - (o === this.target ? 6 : 0) - (o.id === e.lastHitBy ? 8 : 0);
       if (s < bs) { bs = s; best = o; }
@@ -70,7 +71,7 @@ export class Bot {
       if (best !== this.target) {
         const d = Math.hypot(best.x - e.x, best.z - e.z), warned = m.time - e.hurtAt < 1.2 || (this.last && m.time - this.last.at < 2);
         this.target = best; this.err = this.err0 * (1 + d / 45); this.seen = (this.react * (0.75 + R() * 0.6) + d * 0.004) * (warned ? 0.6 : 1) * (best.isPlayer ? m.ease : 1); this.head = R() < 0.06 + this.s * 0.24;
-        if (R() < 0.12) m.callout(e, 'contact', best);
+        if (R() < 0.12) m.callout(e, 'contact', best); if (e.cls === 'assault' && R() < 0.22) { this.lob = best; this.preyT = 0.35; }
       }
       this.last = { x: best.x, y: best.y, z: best.z, at: m.time, who: best }; this.lostAt = m.time;
       if (m.time - (best.spotT || -9) > 1.5) { best.spotT = m.time; m.intel.push({ x: best.x, y: best.y, z: best.z, at: m.time, who: best, team: e.team }); }
@@ -86,15 +87,16 @@ export class Bot {
 
   step(dt) {
     const { m, e } = this, c = e.cmd;
-    c.mx = c.mz = 0; c.fire = c.jump = c.sprint = c.crouch = c.ads = c.reload = c.melee = c.nade = false; c.swap = -1;
+    c.mx = c.mz = 0; c.fire = c.jump = c.sprint = c.crouch = c.ads = c.reload = c.melee = c.nade = c.use = c.gad = false; c.swap = -1;
     if (m.state !== 'live') { if (m.state === 'count') e.yaw += Math.sin(m.time * 0.7 + this.seed) * dt * 0.3; return; }
-    if ((this.think -= dt) <= 0) { this.think = 0.11 + R() * 0.05; this.look(); }
+    if ((this.think -= dt) <= 0) { this.think = 0.11 + R() * 0.05; if (!e.veh || e.veh.D.seats[e.seat].own) { this.look(); this.lookVehicles(); this.findDuty(); this.gear(c); } }
+    if (e.veh) { this.crewStep(dt, c); if (!e.veh || !e.veh.D.seats[e.seat].own) return; }
     const t = this.target, w = e.w[e.cur];
-    if (e.streaks.length && R() < dt * 0.6) m.useStreak(e, e.streaks[0]);
 
     let wantYaw = e.yaw, wantPitch = 0, turn = this.turn;
-    if (t) {
-      const d = Math.hypot(t.x - e.x, t.z - e.z), lead = 0.03;
+    if (!e.veh && this.shootLauncher(dt, c)) { wantYaw = this.wy; wantPitch = this.wp; turn *= 1.4; if (t) { if ((this.strafeT -= dt) < 0) { this.strafeT = 0.6 + R() * 0.8; this.strafe *= -1; } c.mx = this.strafe * 0.7; this.edge(c); } }
+    else if (t && !(this.duty?.k === 'revive' && Math.hypot(this.duty.o.x - e.x, this.duty.o.z - e.z) < 7 && Math.hypot(t.x - e.x, t.z - e.z) > 13)) {
+      this.duty = null; const d = Math.hypot(t.x - e.x, t.z - e.z), lead = 0.03;
       const ty = t.y + (this.head ? t.eye + 0.02 : t.eye * 0.74), tx = t.x + t.vx * lead, tz = t.z + t.vz * lead;
       this.err += (this.err1 * (1 + Math.hypot(t.vx, t.vz) * 0.13 + Math.hypot(e.vx, e.vz) * 0.06) - this.err) * Math.min(1, dt * this.settle);
       const k = m.time * 1.9;
@@ -111,23 +113,26 @@ export class Bot {
         } else if (this.fireT <= 0) { c.fire = true; this.fireT = w.burst ? 0.42 : Math.max(60 / w.rpm, 0.13 + R() * 0.16) + (w.scope ? 0.25 : 0); }
       }
       if (d < 1.9 && this.seen < 0 && R() < dt * 5) c.melee = true;
+      if (e.cur === 2 && e.swapT <= 0) c.swap = 0;
       // Footwork
       if ((this.strafeT -= dt) < 0) { this.strafeT = 0.35 + R() * 0.8; this.strafe = R() < 0.25 ? 0 : R() < 0.5 ? 1 : -1; this.duck = R() < 0.18 * this.s; this.adv = (d > 16 && w.range[0] < 16) || (d > 24 && !w.scope && !this.p.camper) ? 1 : d < 5 ? -0.4 : (R() - 0.4) * this.p.aggro; if (R() < 0.06 * this.s && d < 14) c.jump = true; }
       const low = e.hp < 38 && this.p.aggro < 0.75;
       if ((low || (w.ammo === 0 && w.left > 0)) && !this.cover) this.findCover(t);
-      if (this.cover) this.follow(dt, c); else { c.mx = this.strafe; c.mz = low ? -0.7 : this.adv || 0; c.crouch = this.duck; this.edge(c); }
+      if (e.veh) { /* sitting */ } else if (this.cover) this.follow(dt, c); else { c.mx = this.strafe; c.mz = low ? -0.7 : this.adv || 0; c.crouch = this.duck; this.edge(c); }
       if (w.ammo === 0) { if (e.cur === 0 && e.w[1].ammo > 0 && d < 16) c.swap = 1; else c.reload = true; }
     } else {
-      this.cover = null; this.seen = 0; this.fireT = 0;
-      if (e.cur === 1 && e.reloadT <= 0) c.swap = 0; else if (w.ammo < w.mag * 0.45 && w.left > 0) c.reload = true;
+      this.seen = 0; this.fireT = 0; if (!this.path) this.cover = null;
+      if (e.cur > 0 && e.reloadT <= 0) c.swap = 0; else if (w.ammo < w.mag * 0.45 && w.left > 0) c.reload = true;
       // Grenade at a spot where someone was just seen
       if ((this.nadeT -= dt) < 0 && e.nades > 0 && this.last && m.time - this.last.at < 2.5 && this.last.who.alive) {
         const d = Math.hypot(this.last.x - e.x, this.last.z - e.z);
         if (d > 9 && d < 26) { e.yaw = Math.atan2(-(this.last.x - e.x), -(this.last.z - e.z)); e.pitch = clamp(d * 0.018, 0.12, 0.5); c.nade = true; this.nadeT = 14 + R() * 14; if (R() < 0.5) m.callout(e, 'nade'); }
       }
-      if (this.pause > 0) this.pause -= dt;
+      if (e.veh) wantYaw = e.veh.yaw + Math.sin(m.time * 0.4 + this.ex) * 1.2;
+      else if (this.duty && this.stepDuty(dt, c)) { wantYaw = this.face ?? e.yaw; if (e.veh) return; }
+      else if (this.pause > 0) this.pause -= dt;
       else if (!this.path || this.i >= this.path.length) {
-        const f = this.objective, capping = f && f.owner !== e.team && Math.hypot(f.x - e.x, f.z - e.z) < 3.4;
+        const f = this.objective, capping = f && f.owner !== e.team && Math.hypot(f.x - e.x, f.z - e.z) < m.wide + 0.2;
         if (capping && f.owner !== e.team) { this.hold = Math.max(this.hold, 0.3); c.crouch = this.s > 0.4; }
         if ((this.hold -= dt) <= 0) { if (m.pathAt !== m.tick && !this.pickGoal()) this.pause = 0.5; /* one new route a step keeps every step short */ } else { if ((this.scanT = (this.scanT || 0) - dt) < 0) { this.scanT = 0.8 + R() * 1.2; this.scan = this.openDir(); } wantYaw = this.scan; }
       } else {
@@ -142,7 +147,7 @@ export class Bot {
     e.yaw = wrap(e.yaw + clamp(dy * Math.min(1, dt * ease), -turn * dt, turn * dt)); e.pitch = clamp(e.pitch + clamp(dp * Math.min(1, dt * ease), -turn * dt, turn * dt), -1.4, 1.4);
 
     // Unstick
-    if ((this.stuck += dt) > 0.9) { const moved = Math.hypot(e.x - this.px, e.z - this.pz); if (moved < 0.25 && (c.mx || c.mz) && !t) { c.jump = true; this.path = null; this.hold = 0; } this.stuck = 0; this.px = e.x; this.pz = e.z; }
+    if ((this.stuck += dt) > 0.9) { const moved = Math.hypot(e.x - this.px, e.z - this.pz); if (moved < 0.25 && (c.mx || c.mz) && !t && !e.veh) { c.jump = true; this.path = null; this.hold = 0; } this.stuck = 0; this.px = e.x; this.pz = e.z; }
   }
 
   openDir() { // face the longest nearby view
@@ -175,7 +180,9 @@ export class Bot {
     if ((this.smooth = (this.smooth || 0) - dt) < 0) { this.smooth = 0.25; const a = m.map.nav.near(e.x, e.y, e.z); for (let j = Math.min(p.length - 1, this.i + 9); a && j > this.i; j--) if (Math.abs(p[j].y - e.y) < 0.3 && m.map.nav.walk(a, p[j])) { this.i = j; break; } }
     let n = p[this.i], dx = n.x - e.x, dz = n.z - e.z, d = Math.hypot(dx, dz);
     if (d < 0.32) { this.i++; if (this.i >= p.length) return; n = p[this.i]; dx = n.x - e.x; dz = n.z - e.z; d = Math.hypot(dx, dz) || 1; }
-    dx /= d; dz /= d; const s = Math.sin(e.yaw), k = Math.cos(e.yaw);
+    dx /= d; dz /= d; const v = m.vehicles.length && m.nearVehicle(e, 0.7, (q) => !this.duty || this.duty.v !== q); if (v) { const ax = e.x - v.x, az = e.z - v.z, l = Math.hypot(ax, az) || 1; if (dx * ax + dz * az < 0) { let tx = -az / l, tz = ax / l; if (tx * dx + tz * dz < 0) { tx = -tx; tz = -tz; } dx = dx * 0.25 + tx + ax / l * 0.2; dz = dz * 0.25 + tz + az / l * 0.2; const q = Math.hypot(dx, dz); dx /= q; dz /= q; } }
+    const s = Math.sin(e.yaw), k = Math.cos(e.yaw);
     c.mx = dx * k - dz * s; c.mz = -dx * s - dz * k;
   }
 }
+Object.assign(Bot.prototype, Crew);

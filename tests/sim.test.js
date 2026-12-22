@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMap, MAP_LIST } from '../src/sim/maps.js';
 import { Match, playersOn, rules } from '../src/sim/match.js';
+import { LEVELS, learn, setLevel } from '../src/sim/levels.js';
 import { makePersona, zoneName } from '../src/sim/personas.js';
-import { ATTACH, WEAPONS, buildWeapon, canAttach, xpFor } from '../src/sim/weapons.js';
+import { ATTACH, WEAPONS, buildWeapon, canAttach, CLS, xpFor } from '../src/sim/weapons.js';
 const make = (id, mode, human = false) => { const t = new Set(), map = loadMap(id), n = playersOn(mode, map.size); return new Match({ map, mode, loadout: { primary: 'carbine', pAtt: [], secondary: 'p9', sAtt: [], perk: 'runner' }, players: Array.from({ length: n }, (_, i) => ({ p: makePersona(t, 0.5), team: i % 2, isPlayer: human && !i })) }); };
 const run = (m, s, f = () => {}) => { const end = m.time + s; while (m.time < end && m.state !== 'over') { m.step(1 / 60); f(m.drain()); } };
 
@@ -18,8 +19,34 @@ for (const mode of ['tdm', 'dom', 'ffa']) test(`${mode}: a match reaches an end 
 test('friendly fire does nothing, enemy fire kills and scores', () => {
   const m = make('market', 'tdm', true); run(m, 5.2); const p = m.player, mate = m.ents.find((e) => e !== p && e.team === p.team), foe = m.ents.find((e) => e.team !== p.team); mate.shield = foe.shield = 0; m.hurt(mate, p, 500, 'carbine'); assert.ok(mate.alive); foe.alive || m.spawn(foe); foe.shield = 0; const s = m.score[p.team]; m.hurt(foe, p, 500, 'carbine'); assert.ok(!foe.alive); assert.equal(m.score[p.team], s + 1); assert.equal(p.kills, 1);
 });
-test('the player only respawns once ready', () => { const m = make('drydock', 'tdm', true); run(m, 5.2); const p = m.player; m.hurt(p, m.ents.find((e) => e.team !== p.team), 500, 'carbine'); run(m, 6); assert.ok(!p.alive); p.ready = true; m.step(1 / 60); assert.ok(p.alive); });
-test('streaks are earned in order and can be used', () => { const m = make('station', 'tdm', true); run(m, 5.2); const p = m.player; for (let i = 0; i < 3; i++) { const v = m.ents.find((e) => e.team !== p.team && e.alive); v.shield = 0; m.hurt(v, p, 500, 'carbine'); } assert.deepEqual(p.streaks, ['uav']); assert.ok(m.useStreak(p, 'uav')); assert.ok(m.uavFor(p)); });
+test('the player only respawns once ready', () => { const m = make('drydock', 'tdm', true); m.canRevive = () => false; run(m, 5.2); const p = m.player; m.hurt(p, m.ents.find((e) => e.team !== p.team), 500, 'carbine'); run(m, 6); assert.ok(!p.alive); p.ready = true; m.step(1 / 60); assert.ok(p.alive); });
+const D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), big = MAP_LIST.filter((q) => q.size !== 's').map((q) => q.id);
+test('only the bigger maps have vehicles, and each side has the same ones', () => {
+  for (const { id, size } of MAP_LIST) { const v = make(id, 'dom').vehicles, side = (s) => v.filter((q) => q.side === s).map((q) => q.type).sort(); assert.equal(v.length > 0, size !== 's', id); assert.deepEqual(side(0), side(1)); assert.equal(v.some((q) => q.type === 'tank'), size === 'l', id); }
+});
+for (const id of big) test(`${id}: every vehicle can be driven off from where it is parked`, () => {
+  for (let i = 0; i < make(id, 'dom').vehicles.length; i++) {
+    const m = make(id, 'dom', true), p = m.player, v = m.vehicles[i], x = v.x, z = v.z; run(m, 4.2); for (const e of m.ents) if (e !== p) { e.bot = null; if (e.veh) m.leave(e, true); e.x = e.z = 0; } v.team = -1; m.enter(p, v, 0); assert.equal(p.veh, v); let far = 0;
+    for (const [mz, mx] of [[1, 0], [-1, 0], [-1, 1], [1, -1], [-1, 1], [1, -1]]) { p.cmd.mz = mz; p.cmd.mx = mx; run(m, 2); far = Math.max(far, Math.hypot(v.x - x, v.z - z)); } assert.ok(far > 4, `${v.type} ${i} moved ${far.toFixed(1)} m`);
+  }
+});
+test('Use gets into the nearest vehicle and out again, and nobody shares a seat', () => {
+  const m = make('foundry', 'dom', true), p = m.player; run(m, 5.2); const v = m.vehicles.find((q) => q.side === p.team); for (const e of v.seats) if (e) m.leave(e, true); p.x = v.x + 2; p.z = v.z; assert.equal(m.usable(p).k, 'enter');
+  p.cmd.use = true; m.step(1 / 60); assert.equal(p.veh, v); p.cmd.use = false; run(m, 0.3); p.cmd.use = true; m.step(1 / 60); assert.equal(p.veh, null); for (const q of m.vehicles) { const s = q.seats.filter(Boolean); assert.equal(new Set(s).size, s.length); }
+});
+test('one rocket is not enough for a tank, and when it goes everyone inside goes with it', () => {
+  const m = make('city', 'dom', true), p = m.player; run(m, 5.2); const v = m.vehicles.find((q) => q.type === 'tank' && q.side !== p.team); let crew = v.seats.find(Boolean); if (!crew) { crew = m.ents.find((e) => e.team !== p.team && e.alive && !e.veh); m.enter(crew, v, 0); } crew.shield = 0;
+  const hp = v.hp; m.hurtVehicle(v, p, 430, 'rocket'); assert.ok(v.alive && v.hp < hp); m.hurtVehicle(v, p, 1e5, 'rocket'); assert.ok(!v.alive); assert.ok(!crew.alive);
+});
+test('a teammate can bring somebody back before they return by themselves', () => {
+  const m = make('market', 'dom', true), p = m.player; run(m, 5.2); const o = m.ents.find((e) => e !== p && e.team === p.team && e.alive), f = m.ents.find((e) => e.team !== p.team); for (const e of m.ents) if (e !== p) e.bot = null; o.shield = 0; p.shield = 99; m.hurt(o, f, 500, 'carbine'); assert.ok(m.canRevive(o)); p.x = o.x + 0.8; p.z = o.z; p.y = o.y;
+  let got = 0; p.cmd.use = true; run(m, 3.4, (es) => { got += es.filter((e) => e.t === 'revive').length; }); assert.equal(got, 1); assert.ok(o.alive);
+});
+test('each class has its own gadget, and Conquest counts tickets down', () => {
+  for (const cls of CLS) { const m = make('station', 'dom', true); run(m, 5.2); const p = m.player; p.load = { ...p.load, cls }; m.arm(p); p.shield = 99; const what = []; p.cmd.gad = true; m.step(1 / 60); p.cmd.gad = false; run(m, 1, (es) => what.push(...es)); assert.ok(p.cur === 2 || what.some((e) => e.t === 'gadget' && e.e === p) || p.gadT > 0, cls); }
+  const m = make('station', 'dom'), a = [...m.score]; run(m, 90); assert.ok(m.score[0] < a[0] && m.score[1] < a[1]);
+});
+test('people always come back facing a real direction', () => { const m = make('villa', 'dom'); run(m, 60, () => { for (const e of m.ents) assert.equal(typeof e.yaw, 'number'); }); });
 test('every weapon builds with every attachment it accepts', () => { for (const w of Object.keys(WEAPONS)) for (const a of Object.keys(ATTACH)) if (canAttach(w, a)) { const b = buildWeapon(w, [a]); assert.ok(b.mag > 0 && b.ads > 0 && b.dmg[0] >= b.dmg[1]); } assert.ok(xpFor(2) > xpFor(1)); });
 test('bigger maps take more players, and nobody spawns inside anybody', () => {
   assert.deepEqual(['s', 'm', 'l'].map((s) => playersOn('tdm', s)), [12, 16, 20]); assert.equal(rules('tdm', 'l').limit, 100); assert.equal(MAP_LIST.filter((q) => q.size === 'm').length, 3); assert.equal(MAP_LIST.filter((q) => q.size === 'l').length, 3);
@@ -36,3 +63,7 @@ test('with aim first on, a quick tap raises the sights and then fires one shot',
   }
 });
 test('with aim first off, the shot is immediate', () => { const m = make('market', 'tdm', true); run(m, 5.2); const p = m.player, n = p.shots; p.cmd.fire = true; m.step(1 / 60); assert.equal(p.shots, n + 1); });
+test('harder levels make everybody better, the other side most of all, and good matches push it up', () => {
+  const ps = [0, 1].flatMap((team) => Array.from({ length: 40 }, () => ({ p: makePersona(new Set(), 0.5), team }))), avg = (t) => ps.filter((q) => q.team === t).reduce((s, q) => s + q.p.skill, 0) / 40; let was = 0, soft = 9;
+  for (const l of Object.keys(LEVELS)) { const o = setLevel(l, 0, ps, 0); assert.ok(avg(1) > was && o.soft < soft, l); was = avg(1); soft = o.soft; } assert.ok(learn(0, 20, 5) > 0 && learn(0, 2, 15) < 0);
+});

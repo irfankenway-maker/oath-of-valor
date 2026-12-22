@@ -27,7 +27,7 @@ export class ViewModel {
   setKit(k) { if (k === this.kit) return; this.kit = k; this.L.geometry = hand(k, true); this.R.geometry = hand(k, false); }
   setGun(id, att) { const k = id + att.join(); if (k === this.id) return false; this.id = k; const p = this.p = gunParts(id, att); this.body.geometry = p.body; for (const n of ['mag', 'bolt']) { this[n].visible = !!p[n]; if (p[n]) this[n].geometry = p[n]; } this.dot.visible = this.glass.visible = p.optic === 'dot'; this.dot.position.set(0, p.sight, p.oz); this.glass.position.set(0, p.sight, p.oz); this.mz.position.set(0, 0.006, -p.len - 0.03); this.mz2.position.copy(this.mz.position); return true; }
   light(map) { this.sunDir = U.uSun.value; this.sun.color.set(map.sun.color); this.base = map.sun.power; this.hemi.color.set(map.ambient.sky); this.hemi.groundColor.set(map.ambient.ground); this.hb = Math.max(0.55, map.ambient.power) * 5.2; }
-  shot(w) { this.kv += w.scope ? 2.6 : w.pellets ? 2.4 : w.auto ? 0.85 : 1.4; this.kr = (Math.random() - 0.5) * 0.05; this.fT = 0.045; this.mz.rotation.z = Math.random() * 6; this.mz.scale.setScalar(w.quiet ? 0.25 : 0.8 + Math.random() * 0.6 + (w.pellets || w.scope ? 0.6 : 0)); this.quiet = w.quiet; this.pull = 1; }
+  shot(w) { this.kv += w.proj ? 2.8 : w.scope ? 2.6 : w.pellets ? 2.4 : w.auto ? 0.85 : 1.4; this.kr = (Math.random() - 0.5) * 0.05; this.fT = 0.045; this.mz.rotation.z = Math.random() * 6; this.mz.scale.setScalar(w.quiet ? 0.25 : 0.8 + Math.random() * 0.6 + (w.pellets || w.scope ? 0.6 : 0)); this.quiet = w.quiet; this.pull = 1; }
 
   // a: state array, look: yaw/pitch speed, lit: 0..1 sunlight at the eye
   update(dt, a, w, look, lit, camQ, t) {

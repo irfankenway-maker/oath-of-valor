@@ -9,6 +9,15 @@
 - Matches last about five minutes. Ranks unlock weapons, kills with a weapon unlock its attachments.
 - Chat mixes cheeky, rowdy (swearing censored) and tactical voices. A setting hides the swearing.
 
+## Direction since version 1.3 (asked for by the owner)
+- More like Battlefield than Call of Duty: vehicles on the medium and large maps, classes, no killstreaks.
+- Conquest (mode key `dom`) is the main mode: tickets run down for each loss and while the other side holds more flags. Team Deathmatch and Free-for-All stay.
+- Classes are in `CLASSES` (`weapons.js`): Assault (grenade launcher), Engineer (rockets, repairs), Support (supply crate, quick revive), Recon (motion sensor, marks enemies). Gadgets live in `gear.js`.
+- Vehicles are in `vehicles.js`: Coyote jeep, Bison troop carrier (medium maps), Mammoth tank (large maps). The view side is `src/view/garage.js`. `cmd.mz` of 1 is forwards.
+- Squads of four. After the killcam, `src/ui/deploy.js` offers a class and a place: base, a held flag, a squad mate, a vehicle seat.
+- Bots get their orders for vehicles, repairs and revives from `crew.js`. They leave the wheel of the nearest vehicle to the player for the first nine seconds.
+- `roads.js` lists props taken off the bigger maps so vehicles fit. The build fails if a listed prop no longer exists.
+
 ## Map of the code
 | Where | What |
 | --- | --- |
@@ -28,8 +37,8 @@
 - Map choice is `profile.set.pick`: empty means the lobby votes between three random maps, an id means always that map. If a bigger map wins the vote, more people join before the start.
 - On bigger maps (`reach > 32`) players come back near the fight and bots look for enemies after four quiet seconds. Route searches are capped and limited to one new route a step, so steps stay short.
 - The world is drawn in blocks of 24 m so what is out of view is skipped, with baked light in `public/bake/`. Material 18 (`glow`) lights itself. Vertex counts must match the geometry, so re-bake after map edits.
-- Bots walk a navigation grid. `node scripts/mapcheck.mjs` checks it; `node scripts/simcheck.mjs` plays bot-only matches and prints balance numbers.
-- Bot skill follows the player: `profile.mmr` moves a little after each match.
+- Bots walk a navigation grid. `node scripts/mapcheck.mjs` checks it; `node scripts/drivecheck.mjs` shows how vehicles get around and where they park; `node scripts/simcheck.mjs` plays bot-only matches and prints balance numbers.
+- Difficulty is in `src/sim/levels.js` (Easy to Extreme, Hard by default because the owner found the game too easy). `profile.tune` shifts it a little after each match.
 - The simulation steps at 60 Hz and frames are interpolated, so 120 Hz phones stay smooth. Resolution drops by itself when frames run long.
 - Test hooks: `render_game_to_text()`, `advanceTime(ms)`, and the URL flags `?map=`, `?mode=`, `?autoplay`, `?fast`, `?touch`, `?play`.
 
@@ -44,4 +53,4 @@
 ## Next
 - Play on a real Steam Deck and tune stick speed and aim assist.
 - Play on the real phone and tune look speed, aim assist and button places.
-- More weapons, daily challenges.
+- Helicopters, walls that break, more weapons, daily challenges.

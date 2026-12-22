@@ -1,4 +1,5 @@
 // The people in the lobby: names, habits, and everything they type or say.
+import { CLASSES, CLS, PRIMARIES, WEAPONS } from './weapons.js';
 const R = Math.random;
 const pick = (a) => a[(R() * a.length) | 0];
 
@@ -16,22 +17,23 @@ const STYLES = ['salty', 'cheeky', 'cheeky', 'rowdy', 'rowdy', 'tactical', 'tact
 export function makePersona(taken, skill, forceStyle) {
   let name; do name = pick(NAMES); while (taken.has(name));
   taken.add(name);
-  const s = Math.max(0.05, Math.min(0.98, skill + (R() + R() - 1) * 0.42));
-  const style = forceStyle || pick(STYLES);
+  const talent = (R() + R() - 1) * 0.42, s = Math.max(0.05, Math.min(0.98, skill + talent));
+  const style = forceStyle || pick(STYLES), level = Math.max(1, Math.min(40, Math.round(s * 30 + (R() - 0.4) * 16))), cls = pick(['assault', 'assault', 'assault', 'engineer', 'engineer', 'engineer', 'support', 'support', 'support', 'recon']);
+  const guns = PRIMARIES.filter((k) => WEAPONS[k].by.includes(cls)), own = guns.filter((k) => WEAPONS[k].lvl <= level + 4);
   return {
-    name, clan: pick(CLANS), style, skill: s, level: Math.max(1, Math.min(40, Math.round(s * 30 + (R() - 0.4) * 16))),
+    name, clan: pick(CLANS), style, talent, skill: s, level, cls,
     ping: 18 + ((R() * R() * 90) | 0), aggro: 0.25 + R() * 0.75, camper: R() < 0.16, talk: style === 'quiet' ? 0.1 : 0.4 + R() * 0.6,
-    fav: pick(['carbine', 'carbine', 'wasp', 'wasp', 'kestrel', 'longbow', 'viper', 'trident', 'hammer', 'breacher', 'ridge', 'vector']), lower: R() < 0.75, typo: R() < 0.35,
+    fav: pick(own.length ? own : [CLASSES[cls].gun]), lower: R() < 0.75, typo: R() < 0.35,
   };
 }
 
 const T = {
   hello: {
     any: ['hi', 'yo', 'hey all', 'sup', 'gl hf', 'gl', 'hf everyone'], cheeky: ['who else is supposed to be working rn', 'be gentle its my first day (its not)', 'ok this time i win'],
-    rowdy: ['lets f***ing gooo', 'not this map again wtf', 'free kills lobby'], tactical: ['gl team, stick together', 'someone run uav pls', 'play the objective this time'],
+    rowdy: ['lets f***ing gooo', 'not this map again wtf', 'free kills lobby'], tactical: ['gl team, stick together', 'someone go engineer pls', 'play the objective this time'],
     salty: ['if we get the same team as last time i swear', 'laggy already great'], nice: ['good luck everyone!', 'have fun all :)'], clown: ['does anyone know how to turn off the lights', 'my cat is playing this one'],
   },
-  mode: { dom: ['cap B or we lose', 'im going B who is with me', 'PLEASE play the flags', 'A is home, dont sit on it'], tdm: ['dont feed', 'slow and steady boys', 'hold the middle'], ffa: ['no teaming', '1v1 me', 'every man for himself', 'sorry in advance everyone'] },
+  mode: { dom: ['cap B or we lose', 'im going B who is with me', 'PLEASE play the flags', 'who is driving', 'supports pls revive people'], tdm: ['dont feed', 'slow and steady boys', 'hold the middle'], ffa: ['no teaming', '1v1 me', 'every man for himself', 'sorry in advance everyone'] },
   die: {
     any: ['bruh', 'how', 'nice', 'ok', 'where was he', 'lag'], cheeky: ['i was tying my shoes', 'my controller died', 'i let you have that one', 'my screen was off'],
     rowdy: ['WTF', 'bulls***', 'how did that not hit wtf', 'im gonna lose my s***', 'get f***ed... wait no thats me'], tactical: ['one sitting {zone}', 'hes weak, one shot {zone}', 'careful {zone}'],
@@ -57,8 +59,10 @@ const T = {
   close: { any: ['omg so close', 'sweaty', 'last minute lets go', 'dont choke'], tactical: ['no solo pushes, last minute'], rowdy: ['DONT F***ING CHOKE'] },
   win: { any: ['gg', 'ggs', 'gg ez', 'wp', 'gg all'], cheeky: ['gg, autographs later', 'that was my warm up'], rowdy: ['LETS F***ING GOOO', 'EZ EZ EZ'], nice: ['gg everyone, well played!'], salty: ['gg finally a team'], tactical: ['gg good comms'], clown: ['i contributed (2 kills)'] },
   lose: { any: ['gg', 'gg wp', 'rematch', 'unlucky'], cheeky: ['i demand a recount', 'gg, my dog ate our strategy'], rowdy: ['garbage f***ing team', 'wtf was that'], salty: ['laggy lobby', 'their team was stacked', 'leaving'], nice: ['gg that was fun', 'close one, gg'], clown: ['we won in our hearts'] },
-  uav: { any: ['uav up'], tactical: ['uav up, push now', 'uav, two {zone}'], cheeky: ['i have the wallhacks now'] },
-  gun: { any: ['chopper', 'get inside'], rowdy: ['oh f*** chopper'], tactical: ['gunship, stay indoors'], cheeky: ['who gave him a helicopter'] },
+  ran: { any: ['i got run over lol', 'who gave them a licence'], cheeky: ['that was a pedestrian crossing', 'did he at least indicate'], rowdy: ['HE F***ING RAN ME OVER'], salty: ['nice driving, reported'], clown: ['tell the car i forgive it'] },
+  tanked: { any: ['that tank man', 'someone deal with that thing'], tactical: ['armour {zone}, need rockets', 'engineers, vehicle {zone}'], rowdy: ['SOMEBODY SHOOT THE F***ING TANK'], salty: ['vehicle campers'], cheeky: ['bringing a tank to a gunfight, brave'] },
+  wreck: { any: ['vehicle down', 'boom'], tactical: ['armour down, push now'], cheeky: ['i hope they had insurance', 'free parking {zone}'], rowdy: ['GET F***ED, NICE CAR'], clown: ['i only wanted to check the oil'] },
+  revived: { any: ['ty', 'thanks for the res', 'legend'], cheeky: ['i was just resting', 'ow, but thanks'], rowdy: ['F*** YES, IM BACK'], tactical: ['up, moving'], nice: ['best medic ever, thank you'] },
   praise: { any: ['nice {who}', 'ns {who}', '{who} popping off'], cheeky: ['{who} do you take students', 'can {who} just play for all of us'], rowdy: ['{who} is f***ing cracked', 'HOLY {who}'], tactical: ['good work {who}, keep that angle', 'follow {who}'], nice: ['great job {who}!', 'love it {who}'], clown: ['{who} is my dad now'], salty: ['ok {who} can stay'] },
 };
 const TALKS = [
@@ -120,7 +124,7 @@ export class Chatter {
   }
   // Someone types: people need time, and the living mostly keep shooting.
   say(e, text, { team = false, wait = 0.6, force = false } = {}) {
-    if (!text || !e || e.isPlayer) return;
+    if (!text || !e || e.isPlayer || (team && this.m.player && !this.m.friends(e, this.m.player))) return;
     if (this.busy.get(e.id) > this.m.time) return;
     if (!force && this.queue.length > 3) return;
     const at = this.m.time + wait + text.length * (0.045 + R() * 0.05);
@@ -132,14 +136,15 @@ export class Chatter {
 
   on(ev) {
     const m = this.m, team = m.mode !== 'ffa';
-    if (ev.t === 'live') { for (const e of this.bots()) { this.react('hello', e, {}, 0.3, { wait: R() * 5 }); } const e = this.anyone(); if (e) this.say(e, pick(T.mode[m.mode]), { team, wait: 3 + R() * 4 }); }
+    if (ev.t === 'live') { for (const e of this.bots()) { this.react('hello', e, {}, 0.3, { wait: R() * 5 }); } const e = this.anyone((x) => !team || !m.player || x.team === m.player.team); if (e) this.say(e, pick(T.mode[m.mode]), { team, wait: 3 + R() * 4 }); }
     if (ev.t === 'kill') {
       const { a, v } = ev, zone = zoneName(m.map.id, (a || v).x, (a || v).z), who = a?.name;
       const memo = a ? (v.killedBy[a.id] || 0) : 0;
       if (a && a !== v) {
         if (memo >= 3) this.react('dieTo', v, { who, zone }, a.isPlayer ? 0.6 : 0.3);
         else if (ev.w === 'longbow') this.react('snipe', v, { who }, 0.3); else if (ev.w === 'breacher') this.react('shotty', v, { who }, 0.35);
-        else if (ev.w === 'frag') this.react('nade', v, { who }, 0.4); else this.react('die', v, { who, zone }, a.isPlayer ? 0.24 : 0.12);
+        else if (ev.w === 'ram') this.react('ran', v, { who }, 0.6); else if (ev.w === 'cannon' || ev.w === 'auto' || ev.w === 'mg') this.react('tanked', v, { who, zone }, 0.3, { team: team && R() < 0.5 });
+        else if (ev.w === 'frag' || ev.w === 'thumper') this.react('nade', v, { who }, 0.4); else this.react('die', v, { who, zone }, a.isPlayer ? 0.24 : 0.12);
         if (ev.shut >= 4) this.react('shut', a, { who: v.name }, 0.6, { wait: 1.5 }); else if (a.streak >= 4 && a.streak % 2 === 0) this.react('streak', a, { n: a.streak, zone }, 0.5, { wait: 1.5 });
         else this.react('kill', a, { who: v.name, zone }, v.isPlayer ? 0.2 : 0.07, { wait: 1.6 });
         if (a.isPlayer && a.streak >= 3 && R() < 0.5) this.react('praise', this.anyone((e) => (team ? e.team === a.team : e !== v)), { who }, 0.8, { wait: 0.8, team });
@@ -149,7 +154,7 @@ export class Chatter {
       this.react('flagCap', ev.by && !ev.by.isPlayer ? ev.by : this.anyone((e) => e.team === ev.owner), { f: ev.name }, 0.35, { team: true });
       this.react('flagLost', this.anyone((e) => e.team !== ev.owner), { f: ev.name, zone: zoneName(m.map.id, ev.x, ev.z) }, 0.4, { team: true });
     }
-    if (ev.t === 'streak') this.react(ev.kind === 'uav' ? 'uav' : 'gun', ev.kind === 'uav' ? (ev.by.isPlayer ? null : ev.by) : this.anyone((e) => !m.friends(e, ev.by)), { zone: 'mid' }, 0.5, { team });
+    if (ev.t === 'vboom' && ev.a) this.react('wreck', ev.a, { zone: zoneName(m.map.id, ev.v.x, ev.v.z) }, 0.7, { wait: 1.2 }); if (ev.t === 'revive') this.react('revived', ev.e, {}, ev.by.isPlayer ? 0.7 : 0.25, { team: true, wait: 1 });
     if (ev.t === 'lead') { this.react(ev.up ? 'ahead' : 'behind', this.anyone((e) => (ev.up ? e.team === ev.team : e.team !== ev.team)), {}, 0.7, { team }); }
     if (ev.t === 'last') this.react('close', this.anyone(), {}, 1);
     if (ev.t === 'over') { this.queue.length = 0; this.busy.clear(); for (const e of this.bots()) this.react(m.won(e) ? 'win' : 'lose', e, {}, 0.95, { wait: 0.8 + R() * 6, force: true }); }

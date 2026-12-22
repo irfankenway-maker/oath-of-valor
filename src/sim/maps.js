@@ -184,7 +184,7 @@ export function loadMap(id) {
   if (cache[id]) return cache[id];
   const m = MAKERS[id](); m.size = MAP_LIST.find((q) => q.id === id).size;
   m.nav = new Nav(m.world, { x: m.spawns.a[0], z: m.spawns.a[1] });
-  m.flags = m.flags.map(([x, z, y = 0], i) => { const n = m.nav.near(x, y, z); return { name: 'ABC'[i], x: n.x, y: n.y, z: n.z }; });
+  m.flags = m.flags.map(([x, z, y = 0], i) => { const n = m.nav.near(x, y, z); return { name: 'ABCDE'[i], x: n.x, y: n.y, z: n.z }; });
   return (cache[id] = m);
 }
 export { hex };

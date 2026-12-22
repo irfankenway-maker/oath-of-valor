@@ -2,10 +2,11 @@
 import { SOLID } from './world.js';
 import { ALL, LOW, finish, hex } from './kit.js';
 import { BigKit } from './bigkit.js';
+import { roads } from './roads.js';
 
 // ---------------------------------------------------------------- Falcon Airbase
 export function airfield() {
-  const k = new BigKit(46, 52, 97), SAND = 0xc8a878, OL = 0x7a8060, TAN = 0xc2a57a, GRY = 0x8b9196, BLU = 0x35607f, RED = 0x9c3f2c, YEL = 0xd9a83a;
+  const k = roads(new BigKit(46, 52, 97), 'airfield'), SAND = 0xc8a878, OL = 0x7a8060, TAN = 0xc2a57a, GRY = 0x8b9196, BLU = 0x35607f, RED = 0x9c3f2c, YEL = 0xd9a83a;
   k.ground('sand', 0xd0b080); k.bounds('concrete', 0xb8a88c, 4);
   // Runway in the west, apron in the middle
   k.patch('asphalt', -45, -52, -17, 52, 0x77777c, 0.012); k.patch('concrete', -17, -47, 15.6, 47, 0xa8a498, 0.016, 0.16); k.patch('asphalt', 15.6, -16.5, 45, -14.6, 0x77777c, 0.02); k.patch('asphalt', 42, -45, 45.6, 45, 0x77777c, 0.014); k.dashes('z', -31, -50, 50, 0xe4e0d4, 0.7, 5, 4); for (const x of [-43.6, -18.4]) k.patch('paint', x - 0.15, -50, x + 0.15, 50, 0xe4e0d4, 0.03);
@@ -40,13 +41,13 @@ export function airfield() {
     id: 'airfield', name: 'Falcon Airbase', blurb: 'A desert air base: hangars, a control tower and a transport plane you can run through.',
     sun: { dir: [-0.76, 0.5, 0.2], color: 0xffc27a, power: 2.8 }, sky: { sunny: 0xffd08a, away: 0xe8b8a0, mid: 0x7fb4c8, top: 0x2f78b0, cloud: 0.35, tint: 0xffeccc }, ambient: { sky: 0xa8a4e0, power: 0.8, ground: 0xc49a6a },
     fog: { density: 0.0046 }, weather: 'dust', backdrop: 'base', exposure: 0.9,
-    spawns: { a: [0, 49], b: [0, -49] }, flags: [[0.6, 36], [0, 2.6], [1, -36]], outline: 0x54483a,
+    spawns: { a: [0, 49], b: [0, -49] }, flags: [[0.6, 36], [-22, 2], [0, 2.6], [15.4, -2], [1, -36]], outline: 0x54483a,
   });
 }
 
 // ---------------------------------------------------------------- Frostholm
 export function frostholm() {
-  const k = new BigKit(44, 50, 53), SN = 0xe8eff6, W1 = 0x9a6238, W2 = 0xb8804a, W3 = 0x7c4a30, CR = 0xeadfc8, RD = 0xa8402f, SR = 0xeef4fa, TR = 0xf0e6d0, warm = 0xffc070;
+  const k = roads(new BigKit(44, 50, 53), 'frostholm'), SN = 0xe8eff6, W1 = 0x9a6238, W2 = 0xb8804a, W3 = 0x7c4a30, CR = 0xeadfc8, RD = 0xa8402f, SR = 0xeef4fa, TR = 0xf0e6d0, warm = 0xffc070;
   k.ground('snow', SN); k.bounds('snow', 0xdfe8f0, 3.6, 1.8);
   k.patch('concrete', -5, 5.4, 5, 50, 0xb4b8bd, 0.014, 0.35); k.patch('concrete', -5, -50, 5, -5.4, 0xb4b8bd, 0.014, 0.35); k.patch('concrete', -22, 25, -5, 28.4, 0xb4b8bd, 0.02, 0.35); k.patch('concrete', 5, -26.6, 24, -23, 0xb4b8bd, 0.02, 0.35);
   // Frozen river with a stone bridge and a snowy bank on each side
@@ -84,13 +85,13 @@ export function frostholm() {
     id: 'frostholm', name: 'Frostholm', blurb: 'A mountain village in fresh snow, split by a frozen river and one stone bridge.', snow: true,
     sun: { dir: [-0.7, 0.46, 0.36], color: 0xffdcae, power: 2.4 }, sky: { sunny: 0xffe6c0, away: 0xc4d4ea, mid: 0x7fb2de, top: 0x2a68b0, cloud: 0.55, tint: 0xffffff }, ambient: { sky: 0x9db4f0, power: 0.74, ground: 0xc4ccec },
     fog: { density: 0.0056 }, weather: 'snow', backdrop: 'alps', exposure: 0.84,
-    spawns: { a: [0, 47], b: [0, -47.4] }, flags: [[0.4, 34.6], [0, 0, 2.6], [0, -30.6]], outline: 0x44566a,
+    spawns: { a: [0, 47], b: [0, -47.4] }, flags: [[0.4, 34.6], [-26, -2], [0, 0, 2.6], [28, 1.6], [0, -30.6]], outline: 0x44566a,
   });
 }
 
 // ---------------------------------------------------------------- Meridian Plaza
 export function city() {
-  const k = new BigKit(48, 52, 71), ST = 0xb0aaa8, WH = 0xd8d0c8, DK = 0x30363e, TL = 0x3f8f98, PK = 0xff4a8a, CY = 0x3ad0ff, AM = 0xffa63a;
+  const k = roads(new BigKit(48, 52, 71), 'city'), ST = 0xb0aaa8, WH = 0xd8d0c8, DK = 0x30363e, TL = 0x3f8f98, PK = 0xff4a8a, CY = 0x3ad0ff, AM = 0xffa63a;
   k.ground('asphalt', 0x82848c); k.bounds('concrete', 0x9a969a, 4.6);
   // Pavements around the blocks, road markings between them
   for (const [a, b, c, d] of [[-38, -40, -8, -11], [10, -40, 39, -11], [-38, 11, -9, 41], [9, 11, 39, 41], [-9, -9, 9, 9], [15, -8, 38, 8], [-38, -8, -15, 8]]) k.patch('tile', a, b, c, d, 0xb4aeac, 0.018, 0.3);
@@ -136,6 +137,6 @@ export function city() {
     id: 'city', name: 'Meridian Plaza', blurb: 'A downtown crossroads at dusk: a bank, an arcade, a parking garage and a park.',
     sun: { dir: [-0.78, 0.4, 0.26], color: 0xff9a6a, power: 2.3 }, sky: { sunny: 0xffb070, away: 0x9a86b8, mid: 0x7a78c0, top: 0x2a3a86, cloud: 0.6, tint: 0xffa890 }, ambient: { sky: 0x9a98e0, power: 0.84, ground: 0x8a7a8a },
     fog: { density: 0.0052 }, backdrop: 'city', exposure: 1.02, wet: true,
-    spawns: { a: [0, 49], b: [0, -49] }, flags: [[0.4, 33.4], [3.6, 0], [-0.4, -33.4]], outline: 0x3a3a56,
+    spawns: { a: [0, 49], b: [0, -49] }, flags: [[0.4, 33.4], [-39.4, 0], [3.6, 0], [39.4, 0], [-0.4, -33.4]], outline: 0x3a3a56,
   });
 }

@@ -2,10 +2,11 @@
 import { SHOT, SIGHT, SOLID } from './world.js';
 import { ALL, LOW, finish, hex } from './kit.js';
 import { BigKit } from './bigkit.js';
+import { roads } from './roads.js';
 
 // ---------------------------------------------------------------- Iron Junction
 export function railyard() {
-  const k = new BigKit(32, 38, 83), RED = 0x9c3f2c, GRN = 0x46694f, BLU = 0x35607f, OCH = 0xb98238, GRY = 0x8b8f8c;
+  const k = roads(new BigKit(32, 38, 83), 'railyard'), RED = 0x9c3f2c, GRN = 0x46694f, BLU = 0x35607f, OCH = 0xb98238, GRY = 0x8b8f8c;
   k.ground('sand', 0xa89678); k.bounds('concrete', 0x9a968c, 4);
   k.patch('asphalt', 11, -38, 32, 38, 0x837f7a, 0.012); k.patch('concrete', -10, -14, 10, 14, 0xa39d92, 0.02);
   for (const x of [-27, -21, -15, 0]) k.track(x, -38, 38);
@@ -56,7 +57,7 @@ export function railyard() {
 
 // ---------------------------------------------------------------- Villa Serena
 export function villa() {
-  const k = new BigKit(33, 36, 29), P = 0xf0d9b0, TR = 0x5d7f78, RT = 0xc4663f, ST = 0xc9b592, HG = 0x4c7236;
+  const k = roads(new BigKit(33, 36, 29), 'villa'), P = 0xf0d9b0, TR = 0x5d7f78, RT = 0xc4663f, ST = 0xc9b592, HG = 0x4c7236;
   const k0 = 0x7f9a4a; k.ground('sand', k0); k.bounds('plaster', 0xe0c79c, 3.6);
   for (const s of [-1, 1]) { k.mesh.box('tile', -33.7, 3.6, s * 36.3 - 0.45, 33.7, 3.75, s * 36.3 + 0.45, hex(RT), { seg: 3 }); k.mesh.box('tile', s * 33.3 - 0.45, 3.6, -36, s * 33.3 + 0.45, 3.75, 36, hex(RT), { seg: 3 }); }
   k.patch('sand', -4, -36, 4, -8, 0xd8c8a4); k.patch('sand', -13, -28, 14, -12, 0xd8c8a4, 0.02); k.patch('sand', 14, -10, 18.6, 30, 0xd8c8a4); k.patch('tile', -13, 8, 13, 14, 0xd9c6a2, 0.02, 0.4); k.patch('tile', -10, 14, 10, 24, 0xcdbb98, 0.015, 0.4); k.patch('sand', -15.6, -10, -12.4, 28, 0xd8c8a4);
@@ -102,7 +103,7 @@ export function villa() {
 
 // ---------------------------------------------------------------- Blackfire Foundry
 export function foundry() {
-  const k = new BigKit(35, 35, 61), BR = 0x7a4a3a, ME = 0x59636c, HOT = 0xff7a22, YEL = 0xd09a30;
+  const k = roads(new BigKit(35, 35, 61), 'foundry'), BR = 0x7a4a3a, ME = 0x59636c, HOT = 0xff7a22, YEL = 0xd09a30;
   k.ground('asphalt', 0x6c7078); k.bounds('concrete', 0x6f7276, 4.4);
   k.patch('concrete', -14, -15, 14, 15, 0x807c78, 0.02, 0.3);
   // Main hall

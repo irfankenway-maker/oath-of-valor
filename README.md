@@ -1,6 +1,6 @@
 # Oath of Valor
 
-A first-person shooter for phone and desktop browsers. Nine maps from six against six to ten against ten, three modes, twelve weapons, and a lobby of computer players who talk, tilt, camp and trash talk like real ones. Installs as a web app and plays offline.
+A first-person shooter for phone and desktop browsers. Take flags on foot, in jeeps, troop carriers and tanks. Four classes, squads, revives, nine maps from six against six to ten against ten, three modes, and a lobby of computer players who talk, tilt, camp and trash talk like real ones. Installs as a web app and plays offline.
 
 - `npm install`, then `npm run dev` (port 3000)
 - `npm run build` writes `dist/` with an offline service worker

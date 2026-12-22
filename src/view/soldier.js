@@ -6,11 +6,11 @@ import { paint, gunWorld, gunParts } from './guns.js';
 const PEL = 0, CH = 1, HD = 2, TL = 3, SL = 4, TR = 5, SR = 6;
 const PIV = [[0, 0.95, 0], [0, 1.04, 0], [0, 1.5, 0], [0.1, 0.92, 0], [0.105, 0.5, 0], [-0.1, 0.92, 0], [-0.105, 0.5, 0]];
 const PAR = [-1, 0, 1, 0, 3, 0, 5];
-export const F = { x: 0, y: 1, z: 2, yaw: 3, pitch: 4, crouch: 5, alive: 6, dist: 7, ads: 8, reload: 9, sprint: 10, vf: 11, vs: 12, cur: 13, shot: 14, dead: 15, air: 16, melee: 17, hp: 18, slide: 19, eye: 20, N: 21 };
+export const F = { x: 0, y: 1, z: 2, yaw: 3, pitch: 4, crouch: 5, alive: 6, dist: 7, ads: 8, reload: 9, sprint: 10, vf: 11, vs: 12, cur: 13, shot: 14, dead: 15, air: 16, melee: 17, hp: 18, slide: 19, eye: 20, veh: 21, seat: 22, N: 23 };
 export function snap(e, m, a = new Float32Array(F.N)) {
   const s = Math.sin(e.yaw), k = Math.cos(e.yaw), w = e.w[e.cur];
   a[0] = e.x; a[1] = e.y; a[2] = e.z; a[3] = e.yaw; a[4] = e.pitch + e.rp; a[5] = e.crouch; a[6] = e.alive ? 1 : 0; a[7] = e.dist; a[8] = e.ads; a[9] = e.reloadT > 0 ? 1 - e.reloadT / w.reload : 0; a[10] = e.sprinting ? 1 : 0;
-  a[11] = -(e.vx * s + e.vz * k); a[12] = e.vx * k - e.vz * s; a[13] = e.cur; a[14] = Math.min(9, m.time - (e.shotAt ?? -9)); a[15] = e.alive ? 0 : m.time - (e.deadAt ?? m.time); a[16] = e.grounded ? 0 : 1; a[17] = Math.max(0, e.meleeT); a[18] = e.hp; a[19] = Math.max(0, e.slide); a[20] = e.eye; return a;
+  a[11] = -(e.vx * s + e.vz * k); a[12] = e.vx * k - e.vz * s; a[13] = e.cur; a[14] = Math.min(9, m.time - (e.shotAt ?? -9)); a[15] = e.alive ? 0 : m.time - (e.deadAt ?? m.time); a[16] = e.grounded ? 0 : 1; a[17] = Math.max(0, e.meleeT); a[18] = e.hp; a[19] = Math.max(0, e.slide); a[20] = e.eye; a[21] = e.veh ? e.veh.id + 1 : 0; a[22] = e.seat; return a;
 }
 
 const tag = (g, b) => { const n = g.attributes.position.count, i = new Uint8Array(n * 4), w = new Float32Array(n * 4); for (let k = 0; k < n; k++) { i[k * 4] = b; w[k * 4] = 1; } g.setAttribute('skinIndex', new THREE.BufferAttribute(i, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4)); return g; };
@@ -43,7 +43,7 @@ function bodyGeo(kit, v) {
   const g = mergeGeometries(o); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.6); return (geos[key] = g);
 }
 const gunMat = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'plain'); gunMat.emissive.set(0x0b0c12);
-const lerp = (a, b, t) => a + (b - a) * t, smooth = (t) => t * t * (3 - 2 * t);
+const wrapA = (a) => { a = (a + Math.PI) % 6.283185; return a < 0 ? a + Math.PI : a - Math.PI; }, lerp = (a, b, t) => a + (b - a) * t, smooth = (t) => t * t * (3 - 2 * t);
 
 export class Soldier {
   constructor(scene, kit, variant, rim) {
@@ -53,7 +53,9 @@ export class Soldier {
     this.gun = new THREE.Mesh(gunWorld('carbine'), gunMat); this.gun.castShadow = true; this.bones[CH].add(this.gun); this.gid = ''; this.fall = Math.random() * 6.283; this.lean = 0; scene.add(this.root); this.muzzle = new THREE.Vector3(); this.off = 0;
   }
   setGun(id, att) { const k = id + att.join(); if (k === this.gid) return; this.gid = k; this.gun.geometry = gunWorld(id, att); this.len = gunParts(id, att).len; }
-  pose(a, t) {
+  // seat: how someone sits in a vehicle, { yaw, own, stand }, or nothing when on foot.
+  pose(a, t, seat = null) {
+    this.gun.visible = !seat || !!seat.own; if (seat && a[F.alive]) { this.sit(a, t, seat); return; }
     const B = this.bones, dead = !a[F.alive], cr = a[F.crouch]; this.root.visible = !(dead && a[F.dead] > 6); if (!this.root.visible) return;
     this.root.position.set(a[0], a[1], a[2]); this.root.rotation.set(0, a[3], 0, 'YXZ');
     const sp = Math.hypot(a[F.vf], a[F.vs]), run = Math.min(1, sp / 6.4), ph = a[F.dist] * (a[F.sprint] ? 2.75 : 3.5), fw = sp > 0.3 ? a[F.vf] / sp : 0, sd = sp > 0.3 ? a[F.vs] / sp : 0, amp = dead ? 0 : Math.min(1, sp / 3) * (a[F.sprint] ? 0.95 : 0.55 + run * 0.15);
@@ -72,6 +74,11 @@ export class Soldier {
       this.root.rotation.set(back * (1.5 * k - b), a[3] + Math.sin(this.fall) * 0.8 * k, Math.sin(this.fall * 3) * 0.2 * k, 'YXZ'); this.root.position.y = a[1] + Math.sin(k * Math.PI) * 0.06 + 0.13 * k - Math.max(0, d - 4.6) * 0.5;
       B[TL].rotation.x = -back * 0.35 * k; B[SL].rotation.x = -0.75 * k; B[TR].rotation.x = -back * 0.1 * k; B[SR].rotation.x = -0.3 * k; B[HD].rotation.x = back * 0.35 * k; B[HD].rotation.y = 0.5 * k; g.position.set(0.3 * k + 0.115, 0.3 - 0.1 * k, -0.27 - 0.15 * k); g.rotation.set(0.2, 0.9 * k, 1.2 * k);
     }
+  }
+  sit(a, t, q) {
+    const B = this.bones, st = q.stand, bob = Math.sin(t * 9 + this.fall) * 0.006; this.root.visible = true; this.root.position.set(a[0], a[1], a[2]); this.root.rotation.set(0, q.yaw, 0, 'YXZ'); B[PEL].position.y = (st ? 0.8 : 0.42) + bob; B[PEL].position.z = st ? 0.05 : 0.02; B[PEL].rotation.set(0, 0, 0);
+    for (const [T, S, s] of [[TL, SL, 1], [TR, SR, -1]]) { B[T].rotation.set(st ? 0.45 : 1.42, 0, s * 0.12); B[S].rotation.x = st ? -0.8 : -1.15; } const tw = q.own ? wrapA(a[F.yaw] - q.yaw) : 0, pit = q.own ? a[F.pitch] : st ? (q.pitch || 0) * 0.6 : 0; B[CH].rotation.set(pit * 0.7 - (st ? 0.05 : 0.02), Math.max(-1.9, Math.min(1.9, tw)), 0, 'YXZ'); B[HD].rotation.set(pit * 0.3, q.own ? 0 : Math.sin(t * 0.7 + this.fall) * 0.25, 0, 'YXZ');
+    const kick = Math.max(0, 1 - a[F.shot] / 0.09); this.gun.position.set(0.115, 0.3 + a[F.ads] * 0.035, -0.27 + kick * 0.045); this.gun.rotation.set(0.04, 0, 0); this.gun.scale.setScalar(1.08);
   }
   muzzlePos(out) { this.gun.updateWorldMatrix(true, false); return out.set(0, 0.005, -(this.len || 0.6) - 0.02).applyMatrix4(this.gun.matrixWorld); }
   dispose() { this.root.removeFromParent(); this.mesh.material.dispose(); this.mesh.skeleton.dispose(); }

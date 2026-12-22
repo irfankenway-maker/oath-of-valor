@@ -286,5 +286,6 @@ export class Kit {
 }
 
 export function finish(k, meta) {
+  if (k.unused?.().length) throw new Error(`${meta.id}: nothing to leave out at ${k.unused()}`);
   return { ...meta, world: k.world, mesh: k.mesh, lamps: k.lamps, glows: k.glows, signs: k.signs, emitters: k.emitters };
 }

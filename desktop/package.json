@@ -1,8 +1,8 @@
 {
   "name": "oath-of-valor",
   "productName": "Oath of Valor",
-  "version": "1.2.0",
-  "description": "Fast team firefights on nine maps, with a lobby full of characters.",
+  "version": "1.3.0",
+  "description": "Capture flags, drive tanks and pick a class on nine maps, with a lobby full of characters.",
   "author": "Oath of Valor",
   "private": true,
   "main": "main.cjs",
