@@ -38,7 +38,8 @@
       "target": "AppImage",
       "syncDesktopName": true
     },
-    "publish": null
+    "publish": null,
+    "afterPack": "./after-pack.cjs"
   },
   "desktopName": "oath-of-valor.desktop"
 }

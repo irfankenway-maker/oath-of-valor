@@ -1,0 +1,22 @@
+# Builds the Steam Deck file and attaches it to each published release.
+name: Steam Deck download
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm test
+      - run: npm ci && npm run build
+        working-directory: desktop
+      - run: gh release upload "$TAG" desktop/out/Oath-of-Valor-SteamDeck.AppImage --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
