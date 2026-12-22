@@ -17,6 +17,7 @@ import { ambience, ear, engines, initAudio, play, say, setMusic, suspend, ui, vo
 import { award, loadout, profile as P, save, switchFree, freePlay } from './profile.js';
 import { clearInput, held, initInput, isTouch, lock, press, read, state as input, touch } from './input.js';
 import { stickName } from './binds.js';
+import { take } from './pace.js';
 import { B, initPad, mute, pad, poll, rumble } from './pad.js';
 import { step as menuPad } from './ui/padnav.js';
 import { badge } from './ui/icons.js';
@@ -42,7 +43,7 @@ function menuGun() { const l = loadout(); stage.menuGun(l.primary, l.pAtt); }
 function goHome() { mode = 'menu'; m = null; people = []; bench = []; taken = new Set(); hud.show(false); spot.close(); engines([]); ambience(''); setMusic(''); setMusic(P.set.music ? 'menu' : ''); stage.setMenu(); menuGun(); scr.home(homeCb); }
 const openArmory = (back) => { mode = 'armory'; scr.armory({ gun: (g, a) => stage.menuGun(g, a), back }); };
 const homeCb = { play: () => find(), maps: () => scr.maps({ back: () => scr.home(homeCb) }), settings: () => scr.settings({ back: () => scr.home(homeCb), changed, hud: hud.show, maps: true }), armory: () => openArmory(() => { mode = 'menu'; menuGun(); scr.home(homeCb); }), quit: () => window.deck?.quit(), restart: () => window.deck?.restart(), free: switchFree };
-function changed(k) { applySound(); if (k === 'tags') layout.apply(); if (k === 'quality') stage.quality(P.set.quality); if (k === 'music') { setMusic(''); if (P.set.music && !m) setMusic('menu'); } }
+function changed(k) { applySound(); if (k === 'tags') layout.apply(); if (k === 'quality' || k === 'fps') stage.quality(P.set.quality); if (k === 'music') { setMusic(''); if (P.set.music && !m) setMusic('menu'); } }
 
 let lobbyId = 0, bench = [], lastThree = [];
 // Three different maps to vote on: not the one just played, and as few repeats from the last vote as possible.
@@ -232,7 +233,7 @@ function tick(dt, draw = true) {
   if (m && (mode === 'play' || mode === 'end')) { if (paused) return; if (frame.warm > 0) { frame.warm--; dt = Math.min(dt, STEP); } simulate(dt); if (m && mode === 'play') drawPlay(dt); else if (m) { const c = stage.cam, a = T * 0.06, { hw, hd } = m.world; stage.showVm = false; mix(prev, cur, 1, view); stage.poseMen(m, view, T, dt); c.position.set(Math.sin(a) * hw * 0.8, 13, Math.cos(a) * hd * 0.8); c.rotation.set(-0.42, a, 0); c.fov = 55; c.updateProjectionMatrix(); stage.props(m, T, dt, m.player.team); stage.fx.update(dt, c); } stage.arm = false; } else if (mode === 'menu' || mode === 'armory') { stage.menuFrame(T, dt, mode === 'armory'); stage.fx.update(dt, stage.cam); }
   if (draw) stage.render(T);
 }
-function loop(now) { requestAnimationFrame(loop); const ms = now - lastT; lastT = now; if (manual) return; if (document.hidden) return; stage.adapt(ms); tick(Math.min(ms / 1000, 0.1)); frame.ms = lerp(frame.ms || 16, ms, 0.05); }
+function loop(now) { requestAnimationFrame(loop); if (!manual && !take(now, P.set.fps)) return; const ms = now - lastT; lastT = now; if (manual) return; if (document.hidden) return; stage.adapt(ms, P.set.fps); tick(Math.min(ms / 1000, 0.1)); frame.ms = lerp(frame.ms || 16, ms, 0.05); }
 
 /* ---------- start ---------- */
 async function init() {

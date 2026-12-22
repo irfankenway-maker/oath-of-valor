@@ -1,3 +1,4 @@
+import { LIMITS, take } from '../src/pace.js';
 import { SETS, assign, fresh, repair } from '../src/binds.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -82,4 +83,7 @@ test('controller layout: any action goes to any button or stick, and nothing is 
   }
   const f = fresh().foot; assert.deepEqual(assign(f, 'jump', 1), ['crouch']); assert.equal(f.crouch, 0); assert.equal(assign(f, 'jump', 16), null); assert.deepEqual(assign(f, 'move', 'RS'), ['look']); assign(f, 'move', 'DP'); assert.equal(f.gad, 23); assert.ok(assign(f, 'fire', 20));
   assert.deepEqual(repair({ foot: { jump: 1 } }), fresh()); assert.deepEqual(repair(undefined), fresh());
+});
+test('the frame limiter averages the chosen rate on every screen and never goes above the screen', () => {
+  let t = 1e4; for (const hz of [59.94, 60, 90, 120, 144]) for (const f of LIMITS) { t += 5000; let n = 0; for (let i = 0; i < hz * 20; i++) { t += 1000 / hz; if (take(t + Math.sin(i * 7) * 0.4, f)) n++; } const want = Math.min(hz, f || hz); assert.ok(Math.abs(n / 20 - want) < want * 0.02, `${f} on ${hz} Hz gave ${n / 20}`); }
 });

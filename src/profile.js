@@ -9,7 +9,7 @@ const fresh = () => CLS.map((k) => ({ cls: k, name: CLASSES[k].name, primary: CL
 const base = () => ({
   name: '', xp: 0, level: 1, guns: {}, mode: 'dom', cls: 0, tune: 0, map: 'market', seen: {},
   classes: fresh(),
-  stats: { matches: 0, wins: 0, kills: 0, deaths: 0, best: 0, heads: 0 }, set: { sens: 1, adsSens: 0.75, assist: true, auto: false, invert: false, sfx: true, music: true, voice: true, buzz: true, quality: 'auto', clean: false, fov: 62, hud: 1, btn: 1, see: 0.85, level: 'normal', tags: true, pick: '', lay: {} },
+  stats: { matches: 0, wins: 0, kills: 0, deaths: 0, best: 0, heads: 0 }, set: { sens: 1, adsSens: 0.75, assist: true, auto: false, invert: false, sfx: true, music: true, voice: true, buzz: true, quality: 'auto', fps: 0, clean: false, fov: 62, hud: 1, btn: 1, see: 0.85, level: 'normal', tags: true, pick: '', lay: {} },
 });
 let P = base(); { const s = read(KEY); if (s) P = { ...P, ...s, stats: { ...P.stats, ...s.stats }, set: { ...P.set, ...s.set } }; else if (freePlay) Object.assign(P.set, read(MAIN)?.set, { assist: true, auto: true, pick: '' }); }
 if (freePlay) { P.level = MAX_LEVEL; P.xp = 0; P.set.clean = true; P.guns = Object.fromEntries(Object.keys(WEAPONS).map((w) => [w, Math.max(P.guns[w] || 0, 9999)])); }
