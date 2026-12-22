@@ -1,3 +1,4 @@
+import { SETS, assign, fresh, repair } from '../src/binds.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMap, MAP_LIST } from '../src/sim/maps.js';
@@ -72,4 +73,13 @@ test('Free Play is very easy, never runs out, and nobody says anything rude', ()
   const m = new Match({ map: loadMap('foundry'), mode: 'dom', players: ps, ease: lv.ease, soft: lv.soft, boost: lv.boost, kind: true, loadout: { cls: 'assault', primary: 'carbine', pAtt: [], secondary: 'p9', sAtt: [], perk: 'runner' } }); run(m, 5.2);
   const p = m.player, foe = m.ents.find((e) => e.team === 1); p.shield = 0; const hp = p.hp; m.hurt(p, foe, 40, 'carbine'); assert.equal(hp - p.hp, 10); p.w[0].left = 0; p.nades = 0; m.step(1 / 60); assert.ok(p.w[0].left > 0 && p.nades > 0); m.chat.heard('you are trash');
   run(m, 200, (es) => said.push(...es.filter((e) => e.t === 'chat').map((e) => e.text.toLowerCase()))); assert.ok(said.length > 10); const all = new Set(Object.values(KIND).flat().map((t) => t.replace(/\{\w+\}/g, '').trim())); for (const t of said) assert.ok(!/\*|wtf|trash|noob|ez\b|loser|sweat/.test(t), t); assert.ok(all.size > 20);
+});
+test('controller layout: any action goes to any button or stick, and nothing is ever left without one', () => {
+  let r = 7; const rnd = (n) => (r = (r * 48271) % 2147483647) % n;
+  for (const k of ['foot', 'car']) {
+    const all = fresh(), s = all[k], acts = Object.keys(SETS[k]); for (let i = 0; i < 4000; i++) { const a = acts[rnd(acts.length)], stick = a === 'move' || a === 'look', to = stick ? ['LS', 'RS', 'DP'][rnd(3)] : rnd(24), was = s[a]; const ok = assign(s, a, to); if (ok) assert.equal(s[a], to); else assert.equal(s[a], was); assert.deepEqual(repair(JSON.parse(JSON.stringify(all))), all); }
+    for (const a of acts) for (let i = 0; i < 16; i++) if (a !== 'move' && a !== 'look') { const q = fresh()[k]; assert.ok(assign(q, a, i)); assert.equal(q[a], i); }
+  }
+  const f = fresh().foot; assert.deepEqual(assign(f, 'jump', 1), ['crouch']); assert.equal(f.crouch, 0); assert.equal(assign(f, 'jump', 16), null); assert.deepEqual(assign(f, 'move', 'RS'), ['look']); assign(f, 'move', 'DP'); assert.equal(f.gad, 23); assert.ok(assign(f, 'fire', 20));
+  assert.deepEqual(repair({ foot: { jump: 1 } }), fresh()); assert.deepEqual(repair(undefined), fresh());
 });

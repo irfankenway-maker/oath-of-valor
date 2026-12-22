@@ -16,7 +16,8 @@ import { minimapImage } from './view/worldview.js';
 import { ambience, ear, engines, initAudio, play, say, setMusic, suspend, ui, vol } from './audio.js';
 import { award, loadout, profile as P, save, switchFree, freePlay } from './profile.js';
 import { clearInput, held, initInput, isTouch, lock, press, read, state as input, touch } from './input.js';
-import { B, initPad, isDown, mute, pad, poll, rumble } from './pad.js';
+import { stickName } from './binds.js';
+import { B, initPad, mute, pad, poll, rumble } from './pad.js';
 import { step as menuPad } from './ui/padnav.js';
 import { badge } from './ui/icons.js';
 import * as hud from './ui/hud.js';
@@ -70,11 +71,11 @@ async function start(mapId) {
   m.player.tapHold = isTouch; stage.setMatch(m); killsBy = {}; rec = []; kc = null; cam3 = null; over = null; endT = 0; later = []; chainAt = -9; panel = null; acc = 0; cur = new Float32Array((m.ents.length + m.vehicles.length) * N); snapAll(cur); prev = cur.slice(); view = cur.slice(); hud.reset(m, minimapImage(map)); hud.show(true); clearInput(); input.active = true; mode = 'play'; paused = false; lit = 1;
   if (autoplay) { const { Bot } = await import('./sim/bot.js'); const p = m.player; p.p.skill = +(Q.get('skill') || 0.6); p.p.aggro = 0.7; p.p.fav = l.primary; p.bot = new Bot(m, p); }
   setMusic(''); ambience(map.weather === 'rain' ? 'rain' : 'wind'); frame.warm = 3; stage.poseMen(m, cur, 0, 0.016); try { await stage.r.compileAsync(stage.scene, stage.cam); await stage.r.compileAsync(stage.vm.scene, stage.vm.cam); } catch { /* compiles on first draw */ }
-  lock(canvas); if (m.state === 'count') hud.banner(m.cfg.name, `${m.cfg.blurb}`, true); if (!m.player.bot && m.state === 'count') spot.open(m, true, () => {}); busy = false; await fade(false); if (P.stats.matches < 2) hud.help(pad.on ? 'Left stick moves, click it to sprint. LT aims, RT fires. LB gets into vehicles and revives. Right on the d-pad is your gadget.' : isTouch ? 'Left thumb moves, push further to sprint. Right thumb looks. The orange button aims, then fires. Walk up to a vehicle and a button appears to get in.' : 'WASD to move, mouse to aim, right mouse for sights, Shift to sprint, R to reload, E for vehicles and reviving, X for your gadget.', 8000);
+  lock(canvas); if (m.state === 'count') hud.banner(m.cfg.name, `${m.cfg.blurb}`, true); if (!m.player.bot && m.state === 'count') spot.open(m, true, () => {}); busy = false; await fade(false); if (P.stats.matches < 2) hud.help(pad.on ? `${stickName(P.set.pad.foot.move)} moves, ${hud.btn('sprint')} sprints. ${hud.btn('aim')} aims, ${hud.btn('fire')} fires. ${hud.btn('use')} gets into vehicles and revives. ${hud.btn('gad')} is your gadget.` : isTouch ? 'Left thumb moves, push further to sprint. Right thumb looks. The orange button aims, then fires. Walk up to a vehicle and a button appears to get in.' : 'WASD to move, mouse to aim, right mouse for sights, Shift to sprint, R to reload, E for vehicles and reviving, X for your gadget.', 13000);
 }
 const snapAll = (a) => { const n = m.ents.length; for (let i = 0; i < n; i++) snap(m.ents[i], m, a.subarray(i * N, i * N + N)); for (const v of m.vehicles) snapVehicle(v, m, a.subarray((n + v.id) * N, (n + v.id + 1) * N)); };
 
-function pause(on) { if (!m || mode !== 'play' || on === paused) return; paused = on; input.active = !on; document.body.classList.toggle('paused', on); clearInput(); mute(); suspend(on); if (on) { document.exitPointerLock?.(); suspend(false); scr.paused({ resume: () => pause(false), settings: () => scr.settings({ back: () => { paused = false; pause(true); }, changed, hud: () => {} }), layout: () => scr.arrange(() => { paused = false; pause(true); }), leave: () => { paused = false; lobbyId++; scr.close(); fade(true).then(() => { goHome(); fade(false); }); } }); } else { scr.close(); if (!spot.deploy.on || !cam3) lock(canvas); } }
+function pause(on) { if (!m || mode !== 'play' || on === paused) return; paused = on; input.active = !on; document.body.classList.toggle('paused', on); clearInput(); mute(); suspend(on); if (on) { document.exitPointerLock?.(); suspend(false); scr.paused({ car: !!m.player.veh, resume: () => pause(false), settings: () => scr.settings({ back: () => { paused = false; pause(true); }, changed, hud: () => {} }), layout: () => scr.arrange(() => { paused = false; pause(true); }), controls: () => scr.controls({ back: () => { paused = false; pause(true); }, car: !!m.player.veh }), leave: () => { paused = false; lobbyId++; scr.close(); fade(true).then(() => { goHome(); fade(false); }); } }); } else { scr.close(); hud.relabel(); if (!spot.deploy.on || !cam3) lock(canvas); } }
 const typeSay = (t) => { if (!m) return; const p = m.player; hud.chat(p, t, false); ui('chat'); m.chat.heard(t); };
 
 /* ---------- match events to sight and sound ---------- */
@@ -193,7 +194,7 @@ const setEar = () => { const c = stage.cam; ear.x = c.position.x; ear.y = c.posi
 
 function simulate(dt) {
   const p = m.player; let look = { yaw: 0, pitch: 0 }; acc = Math.min(acc + dt, 0.1);
-  if (mode === 'play' && !p.bot) { const seat = p.veh?.D.seats[p.seat]; look = read(p.cmd, seat?.gun ? hudState.zoom * 0.7 : p.ads, dt, !!p.veh); if (p.cmd.swap === 9) p.cmd.swap = p.cur === 0 ? 1 : 0; if (p.slide > 0) p.slid = true; else if (p.slid) { p.slid = false; touch.crouch = false; } if (look.chat && !isTouch) { hud.openSay(true); } if (p.alive && !over) aim(look, dt); else if (cam3 && (p.cmd.jump || (kc && p.cmd.fire && isTouch)) && !spot.deploy.on) skip(); if (over || !p.alive) { p.cmd.fire = p.cmd.tap = p.cmd.reload = p.cmd.nade = p.cmd.melee = p.cmd.gad = p.cmd.use = false; p.cmd.swap = -1; } const b = held('Tab') || isDown(B.VIEW); if (b !== shownBoard) { shownBoard = b; hud.board(b); } }
+  if (mode === 'play' && !p.bot) { const seat = p.veh?.D.seats[p.seat]; look = read(p.cmd, seat?.gun ? hudState.zoom * 0.7 : p.ads, dt, !!p.veh); if (p.cmd.swap === 9) p.cmd.swap = p.cur === 0 ? 1 : 0; if (p.slide > 0) p.slid = true; else if (p.slid) { p.slid = false; touch.crouch = false; } if (look.chat && !isTouch) { hud.openSay(true); } if (p.alive && !over) aim(look, dt); else if (cam3 && (p.cmd.jump || (kc && p.cmd.fire && isTouch)) && !spot.deploy.on) skip(); if (over || !p.alive) { p.cmd.fire = p.cmd.tap = p.cmd.reload = p.cmd.nade = p.cmd.melee = p.cmd.gad = p.cmd.use = false; p.cmd.swap = -1; } const b = held('Tab') || look.score; if (b !== shownBoard) { shownBoard = b; hud.board(b); } }
   lookV = [look.yaw / Math.max(dt, 0.001), look.pitch / Math.max(dt, 0.001)];
   let first = true; while (acc >= STEP) { acc -= STEP; [prev, cur] = [cur, prev]; m.step(STEP); snapAll(cur); if ((recT += STEP) >= 1 / 31) { recT = 0; record(); } for (const e of m.drain()) onEvent(e); if (!m) return; foley(); if (first) { first = false; const c = p.cmd; c.reload = c.melee = c.nade = false; c.swap = -1; c.hop = c.tap = false; c.gad = false; c.jump = c.jump && (held('Space') || !!p.veh); } }
 }
@@ -227,7 +228,7 @@ const keysDown = new Set(), tapped = (k) => keysDown.has(k); addEventListener('k
 
 let lastT = 0, manual = false, woke = false, wakeUp = () => {}; const frame = { n: 0 };
 function tick(dt, draw = true) {
-  T += dt; frame.n++; if (mode === 'boot' || ctxLost) return; poll(); if (pad.on && !woke) wakeUp(); if (paused && pad.hit[B.MENU]) pause(false); if (!busy) menuPad(dt);
+  T += dt; frame.n++; if (mode === 'boot' || ctxLost) return; poll(); if (pad.on && !woke) wakeUp(); if (paused && !scr.binding() && (pad.hit[B.MENU] || [B.VIEW, B.L3, B.R3].includes(P.set.pad.foot.pause) && pad.hit[P.set.pad.foot.pause])) pause(false); if (!busy) menuPad(dt);
   if (m && (mode === 'play' || mode === 'end')) { if (paused) return; if (frame.warm > 0) { frame.warm--; dt = Math.min(dt, STEP); } simulate(dt); if (m && mode === 'play') drawPlay(dt); else if (m) { const c = stage.cam, a = T * 0.06, { hw, hd } = m.world; stage.showVm = false; mix(prev, cur, 1, view); stage.poseMen(m, view, T, dt); c.position.set(Math.sin(a) * hw * 0.8, 13, Math.cos(a) * hd * 0.8); c.rotation.set(-0.42, a, 0); c.fov = 55; c.updateProjectionMatrix(); stage.props(m, T, dt, m.player.team); stage.fx.update(dt, c); } stage.arm = false; } else if (mode === 'menu' || mode === 'armory') { stage.menuFrame(T, dt, mode === 'armory'); stage.fx.update(dt, stage.cam); }
   if (draw) stage.render(T);
 }

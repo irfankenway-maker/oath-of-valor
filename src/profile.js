@@ -1,8 +1,9 @@
 // What the player keeps between matches. Stored on this device only.
+import { repair } from './binds.js';
 import { ATTACH, CLASSES, CLS, MAX_LEVEL, PERKS, WEAPONS, canAttach, xpFor } from './sim/weapons.js';
 // Free Play has a save of its own, so switching it on and off never touches the usual rank and progress.
 const MAIN = 'oath-of-valor-1', SIDE = 'oath-of-valor-free', WHICH = 'oath-of-valor-mode'; const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
-export const freePlay = !!globalThis.window?.deck && read(WHICH) === 'free', KEY = freePlay ? SIDE : MAIN;
+export const freePlay = !!globalThis.window && read(WHICH) === 'free', KEY = freePlay ? SIDE : MAIN;
 export const switchFree = () => { save(); try { localStorage.setItem(WHICH, JSON.stringify(freePlay ? '' : 'free')); } catch { return; } location.reload(); };
 const fresh = () => CLS.map((k) => ({ cls: k, name: CLASSES[k].name, primary: CLASSES[k].gun, pAtt: [], secondary: 'p9', sAtt: [], perk: 'runner' }));
 const base = () => ({
@@ -16,6 +17,7 @@ if (freePlay) { P.level = MAX_LEVEL; P.xp = 0; P.set.clean = true; P.guns = Obje
 if (!P.fair) { if (P.set.level === 'hard') { P.set.level = 'normal'; P.tune = 0; } P.fair = 1; }
 // Saved before there were classes: every gun goes to the class that carries it now, with its attachments and perk.
 if (!P.classes[0].cls) { const old = P.classes, now = fresh(), i = P.cls; for (const o of [...old.filter((_, j) => j !== i), old[i]]) { const c = o && now.find((q) => WEAPONS[o.primary]?.by.includes(q.cls)); if (c) { Object.assign(c, { primary: o.primary, pAtt: o.pAtt, secondary: o.secondary, sAtt: o.sAtt, perk: o.perk }); P.cls = now.indexOf(c); } } P.classes = now; P.mode = 'dom'; P.set.lay = Object.fromEntries(Object.entries(P.set.lay || {}).filter(([k]) => k !== 'streaks')); }
+P.set.pad = repair(P.set.pad);
 export const profile = P;
 export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch { /* private mode */ } };
 export const gunKills = (w) => P.guns[w] || 0;
