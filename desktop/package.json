@@ -2,7 +2,7 @@
   "name": "oath-of-valor",
   "productName": "Oath of Valor",
   "version": "1.2.0",
-  "description": "Fast team firefights on three maps, with a lobby full of characters.",
+  "description": "Fast team firefights on nine maps, with a lobby full of characters.",
   "author": "Oath of Valor",
   "private": true,
   "main": "main.cjs",
