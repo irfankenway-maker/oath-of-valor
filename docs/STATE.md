@@ -29,6 +29,8 @@
 - The simulation steps at 60 Hz and frames are interpolated, so 120 Hz phones stay smooth. Resolution drops by itself when frames run long.
 - Test hooks: `render_game_to_text()`, `advanceTime(ms)`, and the URL flags `?map=`, `?mode=`, `?autoplay`, `?fast`, `?touch`, `?play`.
 
+- `src/ui/layout.js` is the layout editor ("Arrange the screen", in Settings and Pause). It stores offsets from the default place in `profile.set.lay`, in vmin, so defaults can still change. Anything new on the HUD that should be movable needs an entry in `NAME`.
+- Hit sounds go around the compressor (`clear` in `src/audio.js`), or gunfire buries them. Reload sounds per kind of gun are in `RELOAD` in `src/main.js`, timed to the hands in `viewmodel.js`.
 - `window.deck` exists only in the desktop build. It turns touch controls off, because the Deck has a touchscreen.
 - Steam's virtual pad may reach the browser without the standard mapping. `src/pad.js` reorders it.
 - On touch, the fire button raises the sights first, then fires (`trigger()` in `src/sim/match.js`). It is the setting "Fire button aims first": on by default on phones, off for controllers and mouse, which have their own aim button.

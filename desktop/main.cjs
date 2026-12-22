@@ -9,7 +9,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null); powerSaveBlocker.start('prevent-display-sleep');
   protocol.handle('game', (req) => { const p = decodeURIComponent(new URL(req.url).pathname), f = path.normalize(path.join(ROOT, p === '/' ? 'index.html' : p)); return f.startsWith(ROOT + path.sep) ? net.fetch(pathToFileURL(f).toString()) : new Response('', { status: 404 }); });
-  session.defaultSession.setSpellCheckerEnabled(false); session.defaultSession.setPermissionRequestHandler((_, what, done) => done(['pointerLock', 'fullscreen'].includes(what)));
+  session.defaultSession.setSpellCheckerDictionaryDownloadURL('game://none/'); session.defaultSession.setSpellCheckerLanguages([]); session.defaultSession.setPermissionRequestHandler((_, what, done) => done(['pointerLock', 'fullscreen'].includes(what)));
   const w = new BrowserWindow({ width: 1280, height: 800, fullscreen: !window_, backgroundColor: '#171a38', icon: path.join(ROOT, 'icon-512.png'), webPreferences: { preload: path.join(__dirname, 'preload.cjs'), additionalArguments: [`--game-version=${app.getVersion()}`], contextIsolation: true, sandbox: true, backgroundThrottling: false, spellcheck: false } });
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(HOME)) e.preventDefault(); });
   // Pointer lock needs a click. Starting a match with a button isn't one, so grant it here for gyro and trackpad aiming.

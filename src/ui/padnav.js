@@ -1,6 +1,7 @@
 // Lets a controller drive every menu: the stick or d-pad moves to the nearest control, A presses it, B goes back.
 import { B, mute, pad, stickOf } from '../pad.js';
 import { ui } from '../audio.js';
+import * as layout from './layout.js';
 const root = document.getElementById('screens'), bar = document.createElement('div'); bar.id = 'hints'; document.body.append(bar);
 let sec = null, at = null, key = '', dir = '', wait = 0;
 const g = (n, t) => `<span><kbd>${n}</kbd>${t}</span>`;
@@ -18,7 +19,7 @@ const click = (q) => { const b = sec.querySelector(q); if (b) b.click(); return 
 const cycle = (q, by) => { const l = [...sec.querySelectorAll(q)], i = l.findIndex((x) => x.getAttribute('aria-selected') === 'true'); if (l.length) { l[(i + by + l.length) % l.length].click(); at = null; key = ''; } };
 
 export function step(dt) {
-  const s = root.querySelector('.screen:not(.off)'); if (s !== sec) { sec = s; at = null; key = ''; bar.innerHTML = s ? (HINT[s.id] || []).join('') : ''; mute(); } bar.hidden = !(s && pad.on); if (!s || !pad.on) return;
+  const s = root.querySelector('.screen:not(.off)'); if (s !== sec) { sec = s; at = null; key = ''; bar.innerHTML = s ? (HINT[s.id] || []).join('') : ''; mute(); } bar.hidden = !(s && pad.on); if (!s || !pad.on) return; if (layout.editing()) { layout.pad(pad.hit, dt); return; }
   if (!at?.isConnected || at.offsetParent === null || !box().contains(at)) { const same = key && box().querySelector(key); go(same || first(), true); if (!at) return; } if (document.activeElement !== at) at.focus({ preventScroll: true });
   const [x, y] = stickOf(0, 0.5), D = pad.down, d = D[B.UP] || y < -0.35 && -y > Math.abs(x) ? 'up' : D[B.DOWN] || y > 0.35 && y > Math.abs(x) ? 'down' : D[B.LEFT] || x < -0.35 ? 'left' : D[B.RIGHT] || x > 0.35 ? 'right' : '';
   wait -= dt; if (d !== dir) { dir = d; wait = 0; if (d) { act(d); wait = 0.36; } } else if (d && wait <= 0) { act(d); wait = at.type === 'range' ? 0.05 : 0.11; }
