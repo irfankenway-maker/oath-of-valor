@@ -78,13 +78,14 @@ export class Nav {
   random(rng = Math.random) { return this.nodes[(rng() * this.nodes.length) | 0]; }
 
   // Each bot passes its own seed so squads spread over different lanes.
-  path(a, b, seed = 0, danger = null) {
+  path(a, b, seed = 0, danger = null, max = 9000) { // max: give up on a search this long and let the caller choose somewhere else
     if (!a || !b) return null;
     const { g, f, from, mark } = this;
     const run = ++this.run * 2;
     const heap = [a.id], N = this.nodes;
     g[a.id] = 0; f[a.id] = 0; mark[a.id] = run; from[a.id] = -1;
-    const h = (n) => (Math.hypot(n.x - b.x, n.z - b.z) + Math.abs(n.y - b.y)) * 1.4; // costs average above 1, so this stays close to the best route and searches far fewer cells
+    // Costs average above 1, so this stays close to the best route and searches far fewer cells; long routes on big maps lean on it more.
+    const gw = 1.4 + Math.min(0.9, Math.max(0, Math.hypot(a.x - b.x, a.z - b.z) - 18) / 34), h = (n) => (Math.hypot(n.x - b.x, n.z - b.z) + Math.abs(n.y - b.y)) * gw;
     while (heap.length) {
       const top = heap[0], last = heap.pop();
       if (heap.length) {
@@ -96,7 +97,7 @@ export class Nav {
           heap[i] = heap[l]; heap[l] = last; i = l;
         }
       }
-      if (mark[top] === run + 1) continue;
+      if (mark[top] === run + 1) continue; if (--max < 0) return null;
       mark[top] = run + 1;
       if (top === b.id) {
         const out = [];

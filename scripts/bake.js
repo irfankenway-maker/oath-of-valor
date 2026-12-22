@@ -8,7 +8,9 @@ const dirs = [];
 for (let i = 0; i < N; i++) { const u = (i + 0.5) / N, r = Math.sqrt(u), a = i * 2.399963; dirs.push([r * Math.cos(a), Math.sqrt(1 - u), r * Math.sin(a)]); }
 const ALB = { ground: null, brick: [0.35, 0.16, 0.1], plaster: [0.62, 0.46, 0.3], wood: [0.25, 0.16, 0.08], metal: [0.25, 0.25, 0.25], panel: [0.5, 0.52, 0.54], snow: [0.8, 0.84, 0.88], concrete: [0.4, 0.4, 0.38], sand: [0.5, 0.38, 0.22], corrugated: [0.2, 0.22, 0.24], fabric: [0.4, 0.25, 0.18] };
 fs.mkdirSync('public/bake', { recursive: true });
+const want = process.argv.slice(2).filter((a) => a[0] !== '-');
 for (const { id } of MAP_LIST) {
+  if (want.length && !want.includes(id)) continue;
   const out = `public/bake/${id}.bin`;
   const m = loadMap(id), w = m.world;
   const total = Object.values(m.mesh.groups).reduce((s, g) => s + g.p.length / 3, 0);
@@ -16,6 +18,7 @@ for (const { id } of MAP_LIST) {
   const t0 = Date.now();
   const sl = Math.hypot(...m.sun.dir), S = m.sun.dir.map((v) => v / sl), sc = hex(m.sun.color).map((v) => v * m.sun.power);
   const sky = hex(m.ambient.sky).map((v) => v * m.ambient.power), gr = hex(m.ambient.ground);
+  const fill = m.size === 's' ? 0 : 0.11; // big buildings have rooms the short rays never light
   const buf = Buffer.alloc(total * 3); let o = 0;
   for (const [mat, g] of Object.entries(m.mesh.groups)) for (let v = 0; v < g.p.length / 3; v++) {
     const nx = g.n[v * 3], ny = g.n[v * 3 + 1], nz = g.n[v * 3 + 2], e = 0.03;
@@ -38,7 +41,7 @@ for (const { id } of MAP_LIST) {
         r += al[0] * (sc[0] * k + sky[0] * up * near); gg += al[1] * (sc[1] * k + sky[1] * up * near); b += al[2] * (sc[2] * k + sky[2] * up * near);
       }
     }
-    r /= N; gg /= N; b /= N;
+    r /= N; gg /= N; b /= N; r += fill * sky[0]; gg += fill * sky[1]; b += fill * sky[2];
     for (const l of m.lamps) {
       const lx = l.x - px, ly = l.y - py, lz = l.z - pz, d = Math.hypot(lx, ly, lz); if (d > l.r) continue;
       const cs = Math.max(0, (lx * nx + ly * ny + lz * nz) / d) * 0.85 + 0.15; let k = 0;

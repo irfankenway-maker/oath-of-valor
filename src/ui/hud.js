@@ -63,6 +63,10 @@ export function killcam(on, title, e, gun) { $('kc').hidden = !on; if (on) $('kc
 
 export function table(m) {
   const row = (e) => `<tr class="p ${e === m.player ? 'mine' : ''} ${e.alive || m.state === 'over' ? '' : 'dead'}"><td>${badge(e.p.level)}${e.p.clan && e !== m.player ? `<small>[${e.p.clan}]</small> ` : ''}${esc(e.name)}</td><td>${e.score}</td><td>${e.kills}</td><td>${e.deaths}</td>${m.mode === 'dom' ? `<td>${e.caps}</td>` : `<td>${e.assists}</td>`}<td>${e.p.ping}</td></tr>`, h = `<tr><th></th><th>Score</th><th>Kills</th><th>Deaths</th><th>${m.mode === 'dom' ? 'Flags' : 'Assists'}</th><th>Ping</th></tr>`, r = m.ranking();
+  if (m.mode !== 'ffa' && r.length > 12) { // twenty players: the teams side by side
+    const small = (e) => `<tr class="p ${e === m.player ? 'mine' : ''} ${e.alive || m.state === 'over' ? '' : 'dead'}"><td>${badge(e.p.level)}${esc(e.name)}</td><td>${e.score}</td><td>${e.kills}</td><td>${e.deaths}</td>${m.mode === 'dom' ? `<td>${e.caps}</td>` : ''}</tr>`, us = m.player.team;
+    return `<div class="two">${[us, 1 - us].map((t) => `<table><tr class="h"><td class="${t === us ? 'us' : 'them'}">${t === us ? 'Kestrel' : 'Jackal'} ${m.score[t]}</td><th>Score</th><th>Kills</th><th>Deaths</th>${m.mode === 'dom' ? '<th>Flags</th>' : ''}</tr>${r.filter((e) => e.team === t).map(small).join('')}</table>`).join('')}</div>`;
+  }
   if (m.mode === 'ffa') return `<table>${h}${r.map(row).join('')}</table>`; const mine = m.player.team; return `<table>${h}${[mine, 1 - mine].map((t) => `<tr class="h"><td class="${t === mine ? 'us' : 'them'}">${t === mine ? 'Kestrel' : 'Jackal'}</td><td colspan="5">${m.score[t]}</td></tr>${r.filter((e) => e.team === t).map(row).join('')}`).join('')}</table>`;
 }
 export function board(on) { const s = $('sb'); if (on === undefined) on = s.hidden; s.hidden = !on; if (on) s.innerHTML = table(M); }

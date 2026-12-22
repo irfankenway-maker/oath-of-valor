@@ -1,10 +1,11 @@
 // Plays whole matches with bots only and prints balance numbers.
 import { loadMap, MAP_LIST } from '../src/sim/maps.js';
-import { Match } from '../src/sim/match.js';
+import { Match, playersOn } from '../src/sim/match.js';
 import { makePersona } from '../src/sim/personas.js';
+const only = process.argv.slice(2).filter((a) => !a.startsWith('-'));
 const show = process.argv.includes('--chat');
 for (const mode of ['tdm', 'dom', 'ffa']) for (const { id } of MAP_LIST) {
-  const taken = new Set(), n = mode === 'ffa' ? 8 : 12, map = loadMap(id);
+  const taken = new Set(), map = loadMap(id), n = playersOn(mode, map.size); if (only.length && !only.includes(id)) continue;
   const m = new Match({ map, mode, players: Array.from({ length: n }, (_, i) => ({ p: makePersona(taken, 0.5), team: i % 2 })) });
   const t0 = performance.now(); let chat = 0, worst = 0, streaks = {}, by = {}, dist = [], life = [], sp = m.ents.map(() => 0);
   while (m.state !== 'over' && m.time < 330) {

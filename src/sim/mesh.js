@@ -30,6 +30,13 @@ export class Mesher {
     }
   }
 
+  // Flat triangle, for gable ends. The normal points along out.
+  tri(mat, a, b, c, out, tint, uv = 0.5) {
+    const g = this.g(mat), k = g.p.length / 3, m = [0, 1, 2].map((q) => (a[q] + b[q] + c[q]) / 3);
+    for (const p of [a, b, c]) { g.p.push(...p); g.n.push(...out); g.c.push(...tint); g.q.push(...p.map((v, q) => v + (m[q] - v) * 0.1)); g.u.push(...(Math.abs(out[0]) > 0.5 ? [p[2] * uv, p[1] * uv] : [p[0] * uv, p[1] * uv])); }
+    g.i.push(k, k + 1, k + 2);
+  }
+
   box(mat, x0, y0, z0, x1, y1, z1, tint, o = {}) {
     const w = x1 - x0, h = y1 - y0, d = z1 - z0;
     this.quad(mat, [x0, y0, z1], [w, 0, 0], [0, h, 0], tint, o);

@@ -7,17 +7,24 @@ const R = Math.random, D2R = Math.PI / 180;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 export const MODES = {
-  tdm: { name: 'Team Deathmatch', short: 'TDM', size: 12, limit: 75, time: 300, blurb: 'Six against six. First team to 75 kills.' },
+  tdm: { name: 'Team Deathmatch', short: 'TDM', size: 12, limit: 75, time: 300, blurb: 'Two teams. First to the kill limit.' },
   dom: { name: 'Domination', short: 'DOM', size: 12, limit: 200, time: 300, blurb: 'Hold A, B and C. Flags score, kills help.' },
-  ffa: { name: 'Free-for-All', short: 'FFA', size: 8, limit: 30, time: 300, blurb: 'Eight players, no friends. First to 30.' },
+  ffa: { name: 'Free-for-All', short: 'FFA', size: 8, limit: 30, time: 300, blurb: 'Everyone for themselves. First to 30.' },
 };
+// Bigger maps take more players, and longer kill limits to match.
+const COUNT = { s: [12, 8], m: [16, 10], l: [20, 12] }, WORD = { 12: 'Six against six', 16: 'Eight against eight', 20: 'Ten against ten', 8: 'Eight players', 10: 'Ten players' };
+export const playersOn = (mode, size = 's') => COUNT[size][mode === 'ffa' ? 1 : 0];
+export function rules(mode, size = 's') {
+  const c = { ...MODES[mode] }, n = c.size = playersOn(mode, size); if (mode === 'tdm') c.limit = { s: 75, m: 85, l: 100 }[size];
+  c.blurb = mode === 'tdm' ? `${WORD[n]}. First team to ${c.limit} kills.` : mode === 'dom' ? `${WORD[n]}. Hold A, B and C.` : `${mode === 'ffa' && n === 12 ? 'Twelve players' : WORD[n]}, no friends. First to ${c.limit}.`; return c;
+}
 export const TEAMS = [{ name: 'Kestrel', color: '#58b4ea' }, { name: 'Jackal', color: '#ef5a3c' }];
 
 export class Match {
   // players: [{ p: persona, isPlayer, team }], loadout: { primary, pAtt, secondary, sAtt, perk }
   constructor({ map, mode, players, loadout, ease = 1, soft = 1, flip = false }) {
     this.soft = soft; this.sp = flip ? [map.spawns.b, map.spawns.a] : [map.spawns.a, map.spawns.b];
-    this.map = map; this.world = map.world; this.mode = mode; this.cfg = MODES[mode]; this.ease = ease;
+    this.map = map; this.world = map.world; this.mode = mode; this.cfg = rules(mode, map.size); this.reach = Math.max(map.world.hw, map.world.hd); this.ease = ease;
     this.time = 0; this.clock = this.cfg.time; this.state = 'count'; this.count = 5; this.score = [0, 0]; this.events = []; this.intel = []; this.sounds = []; this.nades = []; this.strikes = []; this.gunships = []; this.uav = {}; this.firstBlood = false; this.calloutT = 0; this.tick = 0; this.leadTeam = -1; this.leadT = 0;
     this.ents = players.map((q, id) => this.spawnEnt(q, id, loadout));
     this.player = this.ents.find((e) => e.isPlayer);
@@ -53,15 +60,18 @@ export class Match {
     const nav = this.map.nav; let n;
     if (first && this.mode !== 'ffa') {
       const s = this.sp[e.team], i = this.ents.filter((o) => o.team === e.team).indexOf(e);
-      n = nav.near(s[0] + (i % 3 - 1) * 2.4, 0, s[1] + (i > 2 ? 1.6 : 0) * (s[1] > 0 ? 1 : -1));
+      for (let j = i; j < i + 24; j++) { // rows of four; skip a place that something or someone is already in
+        n = nav.near(s[0] + (j % 4 - 1.5) * 1.9, 0, s[1] + ((j / 4) | 0) * -1.6 * (s[1] > 0 ? 1 : -1)); if (!this.ents.some((o) => o !== e && o.alive && Math.hypot(o.x - n.x, o.z - n.z) < 1)) break;
+      }
     } else {
       let bs = -1e9;
       const foes = this.ents.filter((o) => o.alive && !this.friends(e, o)), mates = this.ents.filter((o) => o.alive && o !== e && this.friends(e, o));
-      for (let k = 0; k < 46; k++) {
+      const big = this.reach > 32; for (let k = 0; k < (big ? 80 : 46); k++) {
         const q = nav.random(); if (q.y > 0.1 || q.links.length < 7) continue;
         let s = R() * 5, near = 1e9;
         for (const f of foes) { const d = Math.hypot(f.x - q.x, f.z - q.z); near = Math.min(near, d); if (d < 40 && (k % 2 === 0 || d < 24)) if (this.world.clear(f.x, f.y + f.eye, f.z, q.x, 1.4, q.z)) s -= 32; }
-        s += Math.min(near, 26) * 1.7 - (near < 11 ? 40 : 0); s += Math.min(6, Math.hypot(q.x, q.z) * 0.2);
+        s += Math.min(near, 26) * 1.7 - (near < 11 ? 40 : 0); if (big && foes.length) s -= Math.max(0, near - 28) * 1.3; // big maps: come back near the fight, not a long walk from it
+        s += Math.min(6, Math.hypot(q.x, q.z) * 0.2);
         if (mates.length) s -= Math.min(...mates.map((o) => Math.hypot(o.x - q.x, o.z - q.z))) * 0.35;
         if (this.mode === 'dom') for (const f of this.flags) if (f.owner >= 0) { const d = Math.hypot(f.x - q.x, f.z - q.z); if (d < 13) s += f.owner === e.team ? 7 : -16; }
         for (const g of this.ents) if (g.alive && Math.hypot(g.x - q.x, g.z - q.z) < 1.4) s -= 30;
@@ -274,12 +284,12 @@ export class Match {
       s.t -= dt; if (s.t <= 0) { const o = (s.n - 3) * 3.1, x = s.x + Math.cos(s.a) * o + (R() - 0.5) * 1.5, z = s.z + Math.sin(s.a) * o + (R() - 0.5) * 1.5, h = this.world.ray(x, 13, z, 0, -1, 0, 14, SHOT); s.n++; s.t = 0.17; if (s.n > 6) this.strikes.splice(this.strikes.indexOf(s), 1); this.explode(x, h ? 13 - h.t + 0.2 : 0.2, z, 6, 170, s.e, 'strike'); if (this.state === 'over') return; }
     }
     for (const g of [...this.gunships]) {
-      g.t -= dt; g.a += dt * 0.32; const far = g.t < 3 ? (3 - g.t) * 26 : g.t > 24 ? (g.t - 24) * 30 : 0, r = 23 + far; g.x = Math.cos(g.a) * r; g.z = Math.sin(g.a) * r; g.y = 19 + Math.sin(this.time * 0.8);
+      g.t -= dt; g.a += dt * 0.32; const far = g.t < 3 ? (3 - g.t) * 26 : g.t > 24 ? (g.t - 24) * 30 : 0, r = 23 * Math.max(1, this.reach / 32) + far; g.x = Math.cos(g.a) * r; g.z = Math.sin(g.a) * r; g.y = 19 + Math.sin(this.time * 0.8);
       if (g.t <= 0) { this.gunships.splice(this.gunships.indexOf(g), 1); continue; }
       if ((g.cd -= dt) <= 0 && g.t < 23.5 && g.t > 3) {
         if (!g.tgt?.alive || g.burst <= 0) { const seen = this.ents.filter((o) => o.alive && !this.friends(o, g.e) && o !== g.e && this.world.clear(g.x, g.y, g.z, o.x, o.y + 1.2, o.z, SHOT)); g.tgt = seen.length ? seen[(R() * seen.length) | 0] : null; g.burst = 9; g.cd = g.tgt ? 0.7 : 0.5; continue; }
         g.burst--; g.cd = g.burst ? 0.09 : 1.5; const o = g.tgt, sx = o.x + (R() - 0.5) * 1.7, sy = o.y + 0.9 + (R() - 0.5), sz = o.z + (R() - 0.5) * 1.7, l = Math.hypot(sx - g.x, sy - g.y, sz - g.z);
-        const h = this.trace(g.e, g.x, g.y, g.z, (sx - g.x) / l, (sy - g.y) / l, (sz - g.z) / l, 80); this.emit({ t: 'heli', g, h }); if (h.ent) this.hurt(h.ent, g.e, 24, 'gunship'); if (this.state === 'over') return;
+        const h = this.trace(g.e, g.x, g.y, g.z, (sx - g.x) / l, (sy - g.y) / l, (sz - g.z) / l, 120); this.emit({ t: 'heli', g, h }); if (h.ent) this.hurt(h.ent, g.e, 24, 'gunship'); if (this.state === 'over') return;
       }
     }
   }

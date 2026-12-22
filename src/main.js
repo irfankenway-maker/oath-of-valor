@@ -3,7 +3,7 @@ import '@fontsource/saira-semi-condensed/500.css';
 import '@fontsource/saira-semi-condensed/600.css';
 import './ui/style.css';
 import * as THREE from 'three';
-import { Match, MODES } from './sim/match.js';
+import { Match, MODES, playersOn } from './sim/match.js';
 import { MAP_LIST } from './sim/maps.js';
 import { makePersona } from './sim/personas.js';
 import { STREAKS } from './sim/weapons.js';
@@ -34,29 +34,34 @@ const applySound = () => { vol.sfx = P.set.sfx; vol.music = P.set.music; vol.voi
 const myName = () => P.name || 'Rookie';
 const me = () => ({ name: myName(), clan: '', style: 'me', level: P.level, ping: 24, skill: 0.5, talk: 0 });
 function menuGun() { const l = loadout(); stage.menuGun(l.primary, l.pAtt); }
-function goHome() { mode = 'menu'; m = null; people = []; taken = new Set(); hud.show(false); heli(null); ambience(''); setMusic(''); setMusic(P.set.music ? 'menu' : ''); stage.setMenu(); menuGun(); scr.home(homeCb); }
+function goHome() { mode = 'menu'; m = null; people = []; bench = []; taken = new Set(); hud.show(false); heli(null); ambience(''); setMusic(''); setMusic(P.set.music ? 'menu' : ''); stage.setMenu(); menuGun(); scr.home(homeCb); }
 const openArmory = (back) => { mode = 'armory'; scr.armory({ gun: (g, a) => stage.menuGun(g, a), back }); };
-const homeCb = { play: () => find(), settings: () => scr.settings({ back: () => scr.home(homeCb), changed, hud: hud.show }), armory: () => openArmory(() => { mode = 'menu'; menuGun(); scr.home(homeCb); }), quit: () => window.deck?.quit(), restart: () => window.deck?.restart() };
+const homeCb = { play: () => find(), maps: () => scr.maps({ back: () => scr.home(homeCb) }), settings: () => scr.settings({ back: () => scr.home(homeCb), changed, hud: hud.show, maps: true }), armory: () => openArmory(() => { mode = 'menu'; menuGun(); scr.home(homeCb); }), quit: () => window.deck?.quit(), restart: () => window.deck?.restart() };
 function changed(k) { applySound(); if (k === 'tags') layout.apply(); if (k === 'quality') stage.quality(P.set.quality); if (k === 'music') { setMusic(''); if (P.set.music && !m) setMusic('menu'); } }
 
-let lobbyId = 0;
+let lobbyId = 0, bench = [], lastThree = [];
+// Three different maps to vote on: not the one just played, and as few repeats from the last vote as possible.
+const three = () => { const l = MAP_LIST.filter((q) => q.id !== P.map).map((q) => [q, R() + (lastThree.includes(q.id) ? 1 : 0)]).sort((a, b) => a[1] - b[1]).slice(0, 3).map((q) => q[0]); lastThree = l.map((q) => q.id); return l; };
 async function find(keep = false) {
-  const id = ++lobbyId, my = () => id === lobbyId, md = P.mode, size = MODES[md].size; if (!keep) { people = []; taken = new Set(); } if (m) { m = null; hud.show(false); stage.setMenu(); menuGun(); setMusic(P.set.music ? 'menu' : ''); heli(null); ambience(''); }
-  mode = 'menu'; let votes = {}, mine = null; const L = scr.lobby({ leave: () => { lobbyId++; goHome(); }, kit: () => { lobbyId++; openArmory(() => find(true)); }, vote: (v) => { if (mine) votes[mine]--; mine = v; votes[v] = (votes[v] || 0) + 1; L.votes(votes); } }, md);
+  const id = ++lobbyId, my = () => id === lobbyId, md = P.mode, want = MAP_LIST.find((q) => q.id === (Q.get('map') || P.set.pick)), list = want ? [want] : three(); let size = playersOn(md, want?.size); if (!keep) { people = []; bench = []; taken = new Set(); } if (m) { m = null; hud.show(false); stage.setMenu(); menuGun(); setMusic(P.set.music ? 'menu' : ''); heli(null); ambience(''); }
+  mode = 'menu'; let votes = {}, mine = null; const L = scr.lobby({ leave: () => { lobbyId++; goHome(); }, maps: () => { lobbyId++; scr.maps({ back: () => find(true) }); }, kit: () => { lobbyId++; openArmory(() => find(true)); }, vote: (v) => { if (mine) votes[mine]--; mine = v; votes[v] = (votes[v] || 0) + 1; L.votes(votes); } }, md, list, size);
   const meP = me(), slots = Array(size).fill(null); slots[0] = meP; L.slot(0, meP, true); L.head(keep ? 'Lobby' : 'Finding players'); const fast = Q.has('fast') ? 0.05 : 1, wait = (ms) => sleep(ms * fast);
   // The same people stay between matches, apart from a few who leave.
-  if (keep) { people = people.slice(0, size - 1); people.forEach((p, i) => { slots[i + 1] = p; L.slot(i + 1, p); }); }
+  if (keep) { const all = [...people, ...bench]; people = all.slice(0, size - 1); bench = all.slice(size - 1); people.forEach((p, i) => { slots[i + 1] = p; L.slot(i + 1, p); }); }
   for (let i = 1; i < size && my(); i++) { if (slots[i]) continue; await wait(130 + R() * R() * 900); if (!my()) return; const p = makePersona(taken, P.mmr); slots[i] = p; L.slot(i, p); ui('join'); L.head(`Finding players, ${slots.filter(Boolean).length} of ${size}`); if (R() < 0.16) L.say(p.name, ['hi', 'yo', 'gl', 'back again', 'one more then bed', 'hey all'][(R() * 6) | 0]); if (R() < 0.05 && i > 3) { const j = 1 + ((R() * (i - 1)) | 0); L.say('', `${slots[j].name} left`); taken.delete(slots[j].name); slots[j] = null; L.slot(j, null); await wait(500); const q = makePersona(taken, P.mmr); if (!my()) return; slots[j] = q; L.slot(j, q); ui('join'); } }
-  people = slots.slice(1); const voters = people.map((_, i) => i).sort(() => R() - 0.5), lean = MAP_LIST.map(() => 0.4 + R()); let left = 7;
-  while (left > 0) { if (!my()) return; L.head(`Vote for a map, ${left}`); if (left <= 3) ui('count'); for (let k = 0; k < 2 && voters.length; k++) { const i = voters.pop(); if (R() < 0.75) { const w = lean.map((x) => x * R()), v = MAP_LIST[w.indexOf(Math.max(...w))].id; votes[v] = (votes[v] || 0) + 1; if (R() < 0.12) L.say(people[i].name, [`${MAP_LIST.find((q) => q.id === v).name.toLowerCase()} pls`, 'anything but the other one', `vote ${MAP_LIST.find((q) => q.id === v).name.toLowerCase()}`][(R() * 3) | 0]); } } L.votes(votes); await wait(1000); left--; }
-  if (!my()) return; const best = Q.get('map') || MAP_LIST.map((q) => q.id).sort((a, b) => (votes[b] || 0) + (b === mine ? 0.5 : 0) - (votes[a] || 0) - (a === mine ? 0.5 : 0))[0]; L.win(best); ui('go'); L.head(MAP_LIST.find((q) => q.id === best).name); await wait(1300); if (!my()) return; await start(best);
+  people = slots.slice(1); const voters = people.map((_, i) => i).sort(() => R() - 0.5), lean = list.map(() => 0.4 + R()); let left = want ? 3 : 7;
+  while (left > 0) { if (!my()) return; L.head(want ? `Starting in ${left}` : `Vote for a map, ${left}`); if (left <= 3) ui('count'); for (let k = 0; k < 2 && voters.length && !want; k++) { const i = voters.pop(); if (R() < 0.75) { const w = lean.map((x) => x * R()), v = list[w.indexOf(Math.max(...w))].id; votes[v] = (votes[v] || 0) + 1; if (R() < 0.12) L.say(people[i].name, [`${MAP_LIST.find((q) => q.id === v).name.toLowerCase()} pls`, 'anything but the other one', `vote ${MAP_LIST.find((q) => q.id === v).name.toLowerCase()}`][(R() * 3) | 0]); } } if (!want) L.votes(votes); await wait(1000); left--; }
+  if (!my()) return; const best = want?.id || list.map((q) => q.id).sort((a, b) => (votes[b] || 0) + (b === mine ? 0.5 : 0) - (votes[a] || 0) - (a === mine ? 0.5 : 0))[0]; L.win(best); ui('go'); L.head(MAP_LIST.find((q) => q.id === best).name); await wait(want ? 300 : 1300); if (!my()) return;
+  // A bigger map won: more people join before it starts.
+  const full = playersOn(md, MAP_LIST.find((q) => q.id === best).size); if (full > size) { L.grow(full); for (let i = size; i < full; i++) { const p = bench.pop() || makePersona(taken, P.mmr); people.push(p); L.slot(i, p); ui('join'); L.head(`Filling up, ${i + 1} of ${full}`); await wait(90 + R() * 220); if (!my()) return; } await wait(500); if (!my()) return; }
+  await start(best);
 }
 
 async function start(mapId) {
   if (busy) return; busy = true; await fade(true); scr.close(); P.map = mapId; save(); const map = await stage.setMap(mapId), md = P.mode, l = loadout(); flip = R() < 0.5;
   // Two sides of about equal skill, with the player always in blue.
-  const pool = [...people].sort((a, b) => b.skill - a.skill), a = [], b = []; pool.forEach((p, i) => ((i % 4 === 0 || i % 4 === 3) && a.length < MODES[md].size / 2 ? b.length < MODES[md].size / 2 ? b : a : a.length < MODES[md].size / 2 - 1 ? a : b).push(p));
-  const players = [{ p: me(), isPlayer: true, team: 0 }, ...a.map((p) => ({ p, team: 0 })), ...b.map((p) => ({ p, team: 1 }))]; while (players.filter((q) => q.team === 0).length > MODES[md].size / 2) players[players.findLastIndex((q) => q.team === 0)].team = 1;
+  const half = (people.length + 1) / 2, pool = [...people].sort((a, b) => b.skill - a.skill), a = [], b = []; pool.forEach((p, i) => ((i % 4 === 0 || i % 4 === 3) && a.length < half ? b.length < half ? b : a : a.length < half - 1 ? a : b).push(p));
+  const players = [{ p: me(), isPlayer: true, team: 0 }, ...a.map((p) => ({ p, team: 0 })), ...b.map((p) => ({ p, team: 1 }))]; while (players.filter((q) => q.team === 0).length > half) players[players.findLastIndex((q) => q.team === 0)].team = 1;
   const g = P.mmr; m = new Match({ map, mode: md, players, flip, ease: clamp(1.75 - g, 0.95, 1.6) * (isTouch ? 1.15 : pad.on ? 1.1 : 1), soft: clamp(1.8 - g, 0.95, 1.65) * (isTouch ? 1.12 : pad.on ? 1.08 : 1), loadout: { ...l, pAtt: [...l.pAtt], sAtt: [...l.sAtt] } });
   m.player.tapHold = isTouch; stage.setMatch(m); killsBy = {}; rec = []; kc = null; cam3 = null; over = null; endT = 0; later = []; chainAt = -9; panel = null; acc = 0; cur = new Float32Array(m.ents.length * N); snapAll(cur); prev = cur.slice(); view = cur.slice(); hud.reset(m, minimapImage(map)); hud.show(true); clearInput(); input.active = true; mode = 'play'; paused = false; lit = 1;
   if (autoplay) { const { Bot } = await import('./sim/bot.js'); const p = m.player; p.p.skill = +(Q.get('skill') || 0.6); p.p.aggro = 0.7; p.p.fav = l.primary; p.bot = new Bot(m, p); }
@@ -106,7 +111,7 @@ function onEvent(ev) {
   if (t === 'heli' && live) { v1.set(ev.g.x, ev.g.y - 1, ev.g.z); v2.set(ev.h.x, ev.h.y, ev.h.z); fx.tracer(v1, v2, 0xffc070, 0.05, 160); if (ev.h.mat) fx.impact(ev.h, 1.6); play('lmg', { pos: ev.g, gain: 1.6, far: 90, rate: 0.8 }); }
   if (t === 'over') finish(ev);
   if (!live) return; const pos = mine ? null : ev.e && at(ev.e);
-  if (t === 'step') { const s = m.map.id === 'station' && Math.abs(ev.e.y) < 0.1 && m.map.world.ray(ev.e.x, 2, ev.e.z, 0, 1, 0, 9, SHOT) === null ? 'stepSnow' : ev.e.y > 0.5 ? 'stepMetal' : 'step'; play(s, { pos, gain: mine ? 0.13 : m.friends(ev.e, p) ? 0.22 : 0.6, far: ev.run ? 20 : 12, vary: 0.14 }); }
+  if (t === 'step') { const s = m.map.snow && Math.abs(ev.e.y) < 0.1 && m.map.world.ray(ev.e.x, 2, ev.e.z, 0, 1, 0, 9, SHOT) === null ? 'stepSnow' : ev.e.y > 0.5 ? 'stepMetal' : 'step'; play(s, { pos, gain: mine ? 0.13 : m.friends(ev.e, p) ? 0.22 : 0.6, far: ev.run ? 20 : 12, vary: 0.14 }); }
   if (t === 'land') { if (mine) { stage.vm.land = Math.min(1, ev.v / 9); fx.shake = Math.max(fx.shake, ev.v / 60); } if (ev.v > 3) play('land', { pos, gain: 0.35 }); } if (t === 'slide') play('slide', { pos, gain: 0.35 }); if (t === 'melee') play('knife', { pos, gain: 0.6 }); if (t === 'throw') { play('pin', { pos, gain: 0.45 }); if (mine) stage.vm.nade = 0.5; } if (t === 'bounce') play('bounce', { pos: ev, gain: 0.4 }); if (t === 'dry' && mine) play('dry', { gain: 0.5 });
   if (t === 'swap') { play('swap', { pos, gain: 0.3 }); if (mine) stage.vm.sw = 1; }
   if (t === 'reload') { const e = ev.e, w = e.w[e.cur], from = m.time; later = later.filter((q) => q.e !== e); for (const [n, f, g] of RELOAD[w.pellets ? 'shell' : w.id === 'magnum' ? 'wheel' : w.id === 'hammer' ? 'belt' : w.cls === 'Pistol' ? 'pistol' : w.scope ? 'bolt' : 'rifle']) later.push({ e, n, g, at: from + ev.d * f }); }

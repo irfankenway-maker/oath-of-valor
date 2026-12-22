@@ -5,11 +5,11 @@ import * as layout from './layout.js';
 const root = document.getElementById('screens'), bar = document.createElement('div'); bar.id = 'hints'; document.body.append(bar);
 let sec = null, at = null, key = '', dir = '', wait = 0;
 const g = (n, t) => `<span><kbd>${n}</kbd>${t}</span>`;
-const HINT = { home: [g('A', 'Select')], armory: [g('A', 'Equip'), g('B', 'Back'), g('LB', ''), g('RB', 'Category'), g('LT', ''), g('RT', 'Class')], lobby: [g('A', 'Vote'), g('B', 'Leave')], settings: [g('A', 'Change'), g('◂ ▸', 'Adjust'), g('B', 'Back')], paused: [g('A', 'Select'), g('B', 'Resume')], end: [g('A', 'Select')] };
+const HINT = { home: [g('A', 'Select')], armory: [g('A', 'Equip'), g('B', 'Back'), g('LB', ''), g('RB', 'Category'), g('LT', ''), g('RT', 'Class')], lobby: [g('A', 'Select'), g('B', 'Leave')], maps: [g('A', 'Choose'), g('B', 'Back')], settings: [g('A', 'Change'), g('◂ ▸', 'Adjust'), g('B', 'Back')], paused: [g('A', 'Select'), g('B', 'Resume')], end: [g('A', 'Select')] };
 const box = () => sec?.querySelector('.keys') || sec, items = () => [...(box()?.querySelectorAll('button, input') || [])].filter((e) => !e.disabled && e.offsetParent !== null);
 const name = (e) => { const d = Object.entries(e?.dataset || {})[0]; return d ? `[data-${d[0]}="${CSS.escape(d[1])}"]` : ''; };
 function go(e, quiet) { if (!e) return; if (e !== at && !quiet) ui('move'); at = e; key = name(e); e.focus({ preventScroll: true }); e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
-const first = () => { const b = box(); return b.querySelector('.go, .start, .vote') || b.querySelector('.item[aria-pressed=true]') || items()[0]; };
+const first = () => { const b = box(); return b.querySelector('.go, .start') || b.querySelector('.vote[aria-pressed=true]') || b.querySelector('.vote') || b.querySelector('.item[aria-pressed=true]') || items()[0]; };
 function move(d) {
   const r = at.getBoundingClientRect(), cx = r.x + r.width / 2, cy = r.y + r.height / 2, v = d === 'up' || d === 'down', s = d === 'down' || d === 'right' ? 1 : -1; let best = null, bs = 1e9;
   for (const e of items()) { if (e === at) continue; const q = e.getBoundingClientRect(), gap = v ? (s > 0 ? q.top - r.bottom : r.top - q.bottom) : (s > 0 ? q.left - r.right : r.left - q.right); if (gap < -8) continue; const side = v ? Math.max(0, q.left - r.right, r.left - q.right) : Math.max(0, q.top - r.bottom, r.top - q.bottom), off = v ? Math.abs(q.x + q.width / 2 - cx) : Math.abs(q.y + q.height / 2 - cy), sc = Math.max(0, gap) + side * 3 + off * 0.12; if (sc < bs) { bs = sc; best = e; } }

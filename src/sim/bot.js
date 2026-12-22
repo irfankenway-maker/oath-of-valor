@@ -15,10 +15,10 @@ export class Bot {
     this.strafe = R() < 0.5 ? 1 : -1; this.strafeT = 0; this.last = null; this.stuck = 0; this.px = this.e.x; this.pz = this.e.z; this.seed = R() * 100; this.lookY = null; this.nadeT = 4 + R() * 12;
   }
 
-  goto(x, y, z) {
+  goto(x, y, z, max) {
     const n = this.m.map.nav, a = n.near(this.e.x, this.e.y, this.e.z), b = n.near(x, y, z);
     if (!a || !b) return false;
-    this.path = n.path(a, b, this.seed); this.i = 1; return !!this.path;
+    this.m.pathAt = this.m.tick; this.path = n.path(a, b, this.seed, null, max); this.i = 1; return !!this.path;
   }
 
   pickGoal() {
@@ -27,7 +27,7 @@ export class Bot {
       let best = null, bs = -1e9;
       for (const f of m.flags) {
         const mates = m.ents.filter((o) => o !== e && o.team === e.team && o.alive && o.bot?.objective === f).length, d = Math.hypot(f.x - e.x, f.z - e.z);
-        let s = -d * 0.5 - mates * 13 + R() * 16;
+        let s = -d * (m.reach > 32 ? 0.35 : 0.5) - mates * (m.reach > 32 ? 9 : 13) + R() * 16;
         if (f.owner !== e.team) s += 24; else if (f.cap && f.capTeam !== e.team) s += 30; else s -= 6;
         if (s > bs) { bs = s; best = f; }
       }
@@ -37,10 +37,12 @@ export class Bot {
     }
     const intel = m.intel.filter((i) => m.time - i.at < 7 && !m.friends(e, i.who) && i.who !== e);
     if (intel.length && R() < 0.35 + p.aggro * 0.5) { const i = intel[(R() * intel.length) | 0]; this.hold = 0; return this.goto(i.x + (R() - 0.5) * 6, i.y, i.z + (R() - 0.5) * 6); }
+    // On a big map, someone who has seen nobody for a while heads for the fight: roughly towards an enemy, like following gunfire.
+    if (m.reach > 32 && m.time - this.lostAt > 4 && R() < 0.85) { const foes = m.ents.filter((o) => o.alive && !m.friends(e, o)); if (foes.length) { foes.sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z)); const f = foes[(R() * Math.min(3, foes.length)) | 0], n = nav.near(f.x + (R() - 0.5) * 12, R() < 0.8 ? f.y : 0, f.z + (R() - 0.5) * 12); if (n) { this.hold = p.camper ? 2 + R() * 4 : R() * 0.8; return this.goto(n.x, n.y, n.z); } } }
     // Prefer central ground, and upstairs for campers and snipers.
     let best = null, bs = -1e9; const high = p.camper || e.w[0].scope;
     for (let k = 0; k < 7; k++) {
-      const n = nav.random(), d = Math.hypot(n.x - e.x, n.z - e.z), s = -Math.hypot(n.x, n.z) * 0.5 - Math.abs(d - 18) * 0.4 + (n.y > 2 ? (high ? 16 : 3) : 0) + R() * 12;
+      const n = nav.random(), d = Math.hypot(n.x - e.x, n.z - e.z), s = -Math.hypot(n.x, n.z) * 0.5 * Math.min(1, 30 / m.reach) ** 2 - Math.abs(d - 18) * 0.4 + (n.y > 2 ? (high ? 16 : 3) : 0) + R() * 12;
       if (s > bs) { bs = s; best = n; }
     }
     this.hold = p.camper ? 4 + R() * 7 : R() < 0.4 ? 0.8 + R() * 1.8 : 0;
@@ -110,7 +112,7 @@ export class Bot {
       }
       if (d < 1.9 && this.seen < 0 && R() < dt * 5) c.melee = true;
       // Footwork
-      if ((this.strafeT -= dt) < 0) { this.strafeT = 0.35 + R() * 0.8; this.strafe = R() < 0.25 ? 0 : R() < 0.5 ? 1 : -1; this.duck = R() < 0.18 * this.s; this.adv = d > 16 && w.range[0] < 16 ? 1 : d < 5 ? -0.4 : (R() - 0.4) * this.p.aggro; if (R() < 0.06 * this.s && d < 14) c.jump = true; }
+      if ((this.strafeT -= dt) < 0) { this.strafeT = 0.35 + R() * 0.8; this.strafe = R() < 0.25 ? 0 : R() < 0.5 ? 1 : -1; this.duck = R() < 0.18 * this.s; this.adv = (d > 16 && w.range[0] < 16) || (d > 24 && !w.scope && !this.p.camper) ? 1 : d < 5 ? -0.4 : (R() - 0.4) * this.p.aggro; if (R() < 0.06 * this.s && d < 14) c.jump = true; }
       const low = e.hp < 38 && this.p.aggro < 0.75;
       if ((low || (w.ammo === 0 && w.left > 0)) && !this.cover) this.findCover(t);
       if (this.cover) this.follow(dt, c); else { c.mx = this.strafe; c.mz = low ? -0.7 : this.adv || 0; c.crouch = this.duck; this.edge(c); }
@@ -127,7 +129,7 @@ export class Bot {
       else if (!this.path || this.i >= this.path.length) {
         const f = this.objective, capping = f && f.owner !== e.team && Math.hypot(f.x - e.x, f.z - e.z) < 3.4;
         if (capping && f.owner !== e.team) { this.hold = Math.max(this.hold, 0.3); c.crouch = this.s > 0.4; }
-        if ((this.hold -= dt) <= 0) { if (!this.pickGoal()) this.pause = 0.5; } else { if ((this.scanT = (this.scanT || 0) - dt) < 0) { this.scanT = 0.8 + R() * 1.2; this.scan = this.openDir(); } wantYaw = this.scan; }
+        if ((this.hold -= dt) <= 0) { if (m.pathAt !== m.tick && !this.pickGoal()) this.pause = 0.5; /* one new route a step keeps every step short */ } else { if ((this.scanT = (this.scanT || 0) - dt) < 0) { this.scanT = 0.8 + R() * 1.2; this.scan = this.openDir(); } wantYaw = this.scan; }
       } else {
         const far = this.path[Math.min(this.path.length - 1, this.i + 5)]; wantYaw = Math.atan2(-(far.x - e.x), -(far.z - e.z)); wantPitch = clamp((far.y - e.y) * 0.12, -0.3, 0.3);
         if (this.last && m.time - this.last.at < 2.5 && this.last.who.alive) wantYaw = Math.atan2(-(this.last.x - e.x), -(this.last.z - e.z));
@@ -163,7 +165,7 @@ export class Bot {
       const d = Math.hypot(q.x - e.x, q.z - e.z);
       if (d < bd && d > 0.8 && !m.world.clear(t.x, t.y + t.eye, t.z, q.x, q.y + 1.4, q.z)) { bd = d; best = q; }
     }
-    if (best && this.goto(best.x, best.y, best.z)) { this.cover = best; this.hold = 1 + R() * 1.5; }
+    if (best && this.goto(best.x, best.y, best.z, 700)) { this.cover = best; this.hold = 1 + R() * 1.5; }
   }
 
   follow(dt, c) {

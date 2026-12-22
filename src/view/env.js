@@ -28,7 +28,7 @@ export function patch(mat, kind = 'plain') {
         vWp = (modelMatrix * wpq).xyz;\n${kind === 'world' ? 'vBake = aBake * aBake * 2.0; vMat = aMat; vT = aUv;' : ''}`);
     let f = s.fragmentShader.replace('#include <common>', `#include <common>\n${FOG_F}\n${kind === 'world' ? WORLD_F : ''}\n${kind === 'body' ? 'uniform vec3 uRim; uniform float uShade, uFlash;' : ''}`);
     if (kind === 'world') f = f.replace('#include <color_fragment>', '#include <color_fragment>\n surface(diffuseColor.rgb);').replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n irradiance = vBake * PI;')
-      .replace('#include <opaque_fragment>', 'gloss(outgoingLight);\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'gloss(outgoingLight); if (vMat > 17.5) outgoingLight = diffuseColor.rgb * 1.7;\n#include <opaque_fragment>');
     if (kind === 'body') f = f.replace('#include <opaque_fragment>', `float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.6);
       outgoingLight = outgoingLight * uShade + uRim * rim * 0.75 + vec3(1.0, 0.25, 0.15) * uFlash;\n#include <opaque_fragment>`);
     s.fragmentShader = f.replace('#include <fog_fragment>', '').replace('#include <tonemapping_fragment>', `{ vec3 fv = vWp - cameraPosition; float fd = length(fv), fk = 1.0 - exp(-pow(fd * uFog, 1.6)); fv /= max(fd, 0.001);
@@ -55,6 +55,7 @@ void surface(inout vec3 c){
   else if (m == 9) { c += 0.5 * step(0.9965, h2(floor(vWp.xz * 34.0))) * step(0.5, fract(h2(floor(vWp.zx * 34.0)) + dot(normalize(vWp - cameraPosition), vec3(3.0)))); }
   else if (m == 10) { c *= 0.95 + 0.08 * step(0.5, n2(vWp.xz * vec2(0.6, 1.6))); }
   else if (m == 13 || m == 14) gWet = 0.5;
+  else if (m == 18) return;
   else if (m == 17) { c += 0.25 * step(0.72, n2(vWp.xz * 3.0 + uTime * 0.6)); gWet = 0.7; }
 }
 void gloss(inout vec3 o){

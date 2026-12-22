@@ -40,7 +40,10 @@ export class Stage {
 
   async setMap(id) {
     if (this.map?.id === id) return this.map; const map = loadMap(id), g = await buildWorld(map); if (this.world) { this.world.removeFromParent(); this.world.userData.dispose(); } this.world = g; this.scene.add(g); this.map = map; applyEnv(map); this.vm.light(map); this.r.toneMappingExposure = map.exposure || 1;
-    const S = this.sun, { hw, hd } = map.world, R = Math.hypot(hw, hd) + 1, d = U.uSun.value; S.color.set(map.sun.color); S.intensity = map.sun.power * Math.PI; S.position.copy(d).multiplyScalar(70); S.target.position.set(0, 0, 0); Object.assign(S.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 15, far: 125 }); S.shadow.camera.updateProjectionMatrix();
+    const S = this.sun, { hw, hd } = map.world, d = U.uSun.value; S.color.set(map.sun.color); S.intensity = map.sun.power * Math.PI; S.position.copy(d).multiplyScalar(140); S.target.position.set(0, 0, 0);
+    // Fit the shadow map to this map as the sun sees it, so bigger maps lose as little sharpness as possible.
+    const look = new THREE.Matrix4().lookAt(d, S.target.position, new THREE.Vector3(0, 1, 0)).invert(), bb = new THREE.Box3(); for (const x of [-hw - 1, hw + 1]) for (const y of [0, map.size === 's' ? 9 : 14]) for (const z of [-hd - 1, hd + 1]) bb.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(look));
+    Object.assign(S.shadow.camera, { left: bb.min.x, right: bb.max.x, top: bb.max.y, bottom: bb.min.y, near: 140 - bb.max.z - 6, far: 140 - bb.min.z + 2 }); S.shadow.camera.updateProjectionMatrix();
     this.hemi.color.set(map.ambient.sky); this.hemi.groundColor.set(map.ambient.ground); this.hemi.intensity = map.ambient.power * Math.PI * 1.15; this.fx.clear(); this.scene.updateMatrixWorld(true); this.r.shadowMap.needsUpdate = true; return map;
   }
   clearMen() { for (const m of this.men) m.dispose(); this.men = []; for (const f of this.flags) { f.g.removeFromParent(); f.g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); } this.flags = []; this.heli.visible = this.jet.visible = false; for (const n of this.nades) n.visible = false; }

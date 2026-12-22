@@ -23,7 +23,11 @@
 | `src/main.js` | Lobby flow, frame loop, aim assist, killcam, event wiring. |
 
 ## Things to know
-- The world is one draw call with baked light in `public/bake/`. Vertex counts must match the geometry, so re-bake after map edits.
+- Nine maps in three sizes (`size` in `src/sim/maps.js`): `s` 12 players, `m` 16, `l` 20 (Free-for-All 8, 10, 12). `rules()` in `match.js` gives player counts and limits. The first three maps are in `maps.js`, the larger ones in `large.js` and `huge.js`, built with `bigkit.js` (houses, wagons, planes, trees).
+- A new map also needs: an entry in `ZONES` (`personas.js`), voice lines for new place names (`tools/`), a bake (`node scripts/bake.js ID`) and a picture in `public/maps/`.
+- Map choice is `profile.set.pick`: empty means the lobby votes between three random maps, an id means always that map. If a bigger map wins the vote, more people join before the start.
+- On bigger maps (`reach > 32`) players come back near the fight and bots look for enemies after four quiet seconds. Route searches are capped and limited to one new route a step, so steps stay short.
+- The world is drawn in blocks of 24 m so what is out of view is skipped, with baked light in `public/bake/`. Material 18 (`glow`) lights itself. Vertex counts must match the geometry, so re-bake after map edits.
 - Bots walk a navigation grid. `node scripts/mapcheck.mjs` checks it; `node scripts/simcheck.mjs` plays bot-only matches and prints balance numbers.
 - Bot skill follows the player: `profile.mmr` moves a little after each match.
 - The simulation steps at 60 Hz and frames are interpolated, so 120 Hz phones stay smooth. Resolution drops by itself when frames run long.
@@ -40,4 +44,4 @@
 ## Next
 - Play on a real Steam Deck and tune stick speed and aim assist.
 - Play on the real phone and tune look speed, aim assist and button places.
-- A fourth map, more weapons, daily challenges.
+- More weapons, daily challenges.

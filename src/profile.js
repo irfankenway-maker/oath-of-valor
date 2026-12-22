@@ -4,7 +4,7 @@ const KEY = 'oath-of-valor-1';
 const base = () => ({
   name: '', xp: 0, level: 1, guns: {}, mode: 'tdm', cls: 0, mmr: 0.24, map: 'market', seen: {},
   classes: [{ name: 'Rifleman', primary: 'carbine', pAtt: [], secondary: 'p9', sAtt: [], perk: 'runner' }, { name: 'Runner', primary: 'wasp', pAtt: [], secondary: 'p9', sAtt: [], perk: 'runner' }, { name: 'Custom', primary: 'carbine', pAtt: [], secondary: 'p9', sAtt: [], perk: 'runner' }],
-  stats: { matches: 0, wins: 0, kills: 0, deaths: 0, best: 0, heads: 0 }, set: { sens: 1, adsSens: 0.75, assist: true, auto: false, invert: false, sfx: true, music: true, voice: true, buzz: true, quality: 'auto', clean: false, fov: 62, hud: 1, btn: 1, see: 0.85, tags: true, lay: {} },
+  stats: { matches: 0, wins: 0, kills: 0, deaths: 0, best: 0, heads: 0 }, set: { sens: 1, adsSens: 0.75, assist: true, auto: false, invert: false, sfx: true, music: true, voice: true, buzz: true, quality: 'auto', clean: false, fov: 62, hud: 1, btn: 1, see: 0.85, tags: true, pick: '', lay: {} },
 });
 let P = base(); try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) P = { ...P, ...s, stats: { ...P.stats, ...s.stats }, set: { ...P.set, ...s.set } }; } catch { /* first run */ }
 export const profile = P;

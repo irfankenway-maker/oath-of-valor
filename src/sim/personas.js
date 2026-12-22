@@ -89,6 +89,12 @@ export const ZONES = {
   drydock: [['shed', 0, 0, 8.5], ['gantry', -7, 0, 4], ['containers', -18, 0, 13], ['truck', 16, 0, 8], ['cranes', 16, 11, 6], ['north yard', 0, -20, 12], ['south yard', 0, 20, 12], ['west lane', -16, -14, 9], ['quay', 17, -12, 9]],
   market: [['fountain', 0, 0, 7], ['hotel', -15, 0, 9], ['spice shop', 14, -7, 6], ['textile shop', 14, 7, 6], ['back alley', 22, 0, 9], ['north arch', 0, -15, 7], ['south arch', 0, 15, 7], ['courtyard', 0, 23, 12], ['car park', 0, -23, 12]],
   station: [['lab', 0, 0, 10], ['lookout', 6, 2, 6], ['garage', 21, 0, 8], ['ice trench', -18, 0, 10], ['tanks', -14, -18, 8], ['helipad', 0, 20, 8], ['trucks', -10, 18, 6], ['north snow', 4, -18, 12], ['radio mast', 20, 14, 7]],
+  railyard: [['shed', 0, 0, 12], ['wagons', -20, -20, 13], ['wagons', -20, 20, 13], ['bridge', -21, 0, 6], ['office', 22, 0, 10], ['containers', 22, -21, 11], ['trucks', 21, 24, 11], ['north yard', 0, -29, 10], ['south yard', 0, 29, 10]],
+  villa: [['villa', 0, 0, 11], ['pool', 0, 18.5, 9], ['vines', -24, 7, 13], ['winery', -23.5, -24, 9], ['fountain', 0, -20, 9], ['guest house', 25.5, -1.5, 8], ['garden', 25, -22, 9], ['garage', 25, 19.5, 8], ['south yard', 0, 31, 9]],
+  foundry: [['furnace', 0, 0, 13], ['mill', 27, 0, 11], ['coal yard', -26, 0, 11], ['tanks', -26, -24, 10], ['containers', 15, -22, 12], ['containers', 23, 22, 10], ['office', -15, 22, 8], ['trucks', -1, 22, 8], ['north yard', -4, -24, 10]],
+  airfield: [['tower', 0, 0, 10], ['hangar', 28, -34, 14], ['hangar', 28, 34, 14], ['barracks', 29, 0, 14], ['plane', -31, 3, 12], ['runway', -33, -24, 15], ['helipad', -28, 34, 13], ['north yard', 0, -34, 13], ['south yard', 0, 34, 13]],
+  frostholm: [['bridge', 0, 0, 8], ['inn', -14, 17, 9], ['shop', 13, 16, 9], ['church', 16, -15, 10], ['school', -14, -15, 9], ['square', 0, -30, 9], ['rink', 35, -36, 10], ['sawmill', -33, -20, 11], ['south yard', 0, 36, 11]],
+  city: [['plaza', 0, 0, 10], ['bank', -24, -25, 14], ['arcade', 25, -25, 14], ['car park', -24, 25, 14], ['park', 25, 28, 14], ['hotel', -25, 0, 10], ['diner', 25, 0, 10], ['avenue', 0, -30, 11], ['avenue', 0, 30, 11]],
 };
 export function zoneName(map, x, z) {
   let best = 'mid', bd = 1.15;
