@@ -48,6 +48,7 @@
 - Steam's virtual pad may reach the browser without the standard mapping. `src/pad.js` reorders it.
 - On touch, the fire button raises the sights first, then fires (`trigger()` in `src/sim/match.js`). It is the setting "Fire button aims first": on by default on phones, off for controllers and mouse, which have their own aim button.
 - The Deck build updates itself (`desktop/update.cjs`): it looks at the latest GitHub release, downloads the AppImage beside the running one, checks its SHA-256 and renames it over. `OATH_FEED` points it at a test feed.
+- On opening, the Deck build puts its own pictures (`desktop/art/`) into the Steam library (`desktop/art.cjs`, checked by `desktop/art.test.mjs`). Each picture is set once per version of it, and one the player chose stays.
 - To release: raise the version in `desktop/package.json`, push, and publish a GitHub release tagged `vX.Y.Z`. The workflow builds the AppImage with the tag's version and attaches it. Installed copies pick it up from there, so keep the asset's name.
 
 ## Next
