@@ -31,7 +31,9 @@
 
 - `window.deck` exists only in the desktop build. It turns touch controls off, because the Deck has a touchscreen.
 - Steam's virtual pad may reach the browser without the standard mapping. `src/pad.js` reorders it.
-- To release: raise the version in `desktop/package.json`, run `npm install && npm run build` in `desktop/`, and attach the AppImage to a GitHub release.
+- On touch, the fire button raises the sights first, then fires (`trigger()` in `src/sim/match.js`). It is the setting "Fire button aims first": on by default on phones, off for controllers and mouse, which have their own aim button.
+- The Deck build updates itself (`desktop/update.cjs`): it looks at the latest GitHub release, downloads the AppImage beside the running one, checks its SHA-256 and renames it over. `OATH_FEED` points it at a test feed.
+- To release: raise the version in `desktop/package.json`, push, and publish a GitHub release tagged `vX.Y.Z`. The workflow builds the AppImage with the tag's version and attaches it. Installed copies pick it up from there, so keep the asset's name.
 
 ## Next
 - Play on a real Steam Deck and tune stick speed and aim assist.

@@ -35,7 +35,7 @@ const me = () => ({ name: myName(), clan: '', style: 'me', level: P.level, ping:
 function menuGun() { const l = loadout(); stage.menuGun(l.primary, l.pAtt); }
 function goHome() { mode = 'menu'; m = null; people = []; taken = new Set(); hud.show(false); heli(null); ambience(''); setMusic(''); setMusic(P.set.music ? 'menu' : ''); stage.setMenu(); menuGun(); scr.home(homeCb); }
 const openArmory = (back) => { mode = 'armory'; scr.armory({ gun: (g, a) => stage.menuGun(g, a), back }); };
-const homeCb = { play: () => find(), settings: () => scr.settings({ back: () => scr.home(homeCb), changed }), armory: () => openArmory(() => { mode = 'menu'; menuGun(); scr.home(homeCb); }), quit: () => window.deck?.quit() };
+const homeCb = { play: () => find(), settings: () => scr.settings({ back: () => scr.home(homeCb), changed }), armory: () => openArmory(() => { mode = 'menu'; menuGun(); scr.home(homeCb); }), quit: () => window.deck?.quit(), restart: () => window.deck?.restart() };
 function changed(k) { applySound(); if (k === 'quality') stage.quality(P.set.quality); if (k === 'music') { setMusic(''); if (P.set.music && !m) setMusic('menu'); } }
 
 let lobbyId = 0;
@@ -60,7 +60,7 @@ async function start(mapId) {
   m.player.tapHold = isTouch; stage.setMatch(m); killsBy = {}; rec = []; kc = null; cam3 = null; over = null; endT = 0; panel = null; acc = 0; cur = new Float32Array(m.ents.length * N); snapAll(cur); prev = cur.slice(); view = cur.slice(); hud.reset(m, minimapImage(map)); hud.show(true); clearInput(); input.active = true; mode = 'play'; paused = false; lit = 1;
   if (autoplay) { const { Bot } = await import('./sim/bot.js'); const p = m.player; p.p.skill = +(Q.get('skill') || 0.6); p.p.aggro = 0.7; p.p.fav = l.primary; p.bot = new Bot(m, p); }
   setMusic(''); ambience(map.weather === 'rain' ? 'rain' : 'wind'); frame.warm = 3; stage.poseMen(m, cur, 0, 0.016); try { await stage.r.compileAsync(stage.scene, stage.cam); await stage.r.compileAsync(stage.vm.scene, stage.vm.cam); } catch { /* compiles on first draw */ }
-  lock(canvas); hud.banner(m.cfg.name, `${m.cfg.blurb}`, true); busy = false; await fade(false); if (P.stats.matches < 2) hud.help(pad.on ? 'Left stick moves, click it to sprint. LT aims, RT fires. D-pad up opens quick chat.' : isTouch ? 'Left thumb moves, push further to sprint. Right thumb looks. Hold the orange button to fire and drag it to aim.' : 'WASD to move, mouse to aim, right mouse for sights, Shift to sprint, R to reload, T to chat.', 7000);
+  lock(canvas); hud.banner(m.cfg.name, `${m.cfg.blurb}`, true); busy = false; await fade(false); if (P.stats.matches < 2) hud.help(pad.on ? 'Left stick moves, click it to sprint. LT aims, RT fires. D-pad up opens quick chat.' : isTouch ? 'Left thumb moves, push further to sprint. Right thumb looks. The orange button aims, then fires. Keep holding and drag to steer.' : 'WASD to move, mouse to aim, right mouse for sights, Shift to sprint, R to reload, T to chat.', 7000);
 }
 const snapAll = (a) => { for (let i = 0; i < m.ents.length; i++) snap(m.ents[i], m, a.subarray(i * N, i * N + N)); };
 

@@ -22,3 +22,12 @@ test('the player only respawns once ready', () => { const m = make('drydock', 't
 test('streaks are earned in order and can be used', () => { const m = make('station', 'tdm', true); run(m, 5.2); const p = m.player; for (let i = 0; i < 3; i++) { const v = m.ents.find((e) => e.team !== p.team && e.alive); v.shield = 0; m.hurt(v, p, 500, 'carbine'); } assert.deepEqual(p.streaks, ['uav']); assert.ok(m.useStreak(p, 'uav')); assert.ok(m.uavFor(p)); });
 test('every weapon builds with every attachment it accepts', () => { for (const w of Object.keys(WEAPONS)) for (const a of Object.keys(ATTACH)) if (canAttach(w, a)) { const b = buildWeapon(w, [a]); assert.ok(b.mag > 0 && b.ads > 0 && b.dmg[0] >= b.dmg[1]); } assert.ok(xpFor(2) > xpFor(1)); });
 test('zones have names', () => { for (const { id } of MAP_LIST) assert.equal(typeof zoneName(id, 0, 0), 'string'); });
+
+test('with aim first on, a quick tap raises the sights and then fires one shot', () => {
+  for (const gun of ['carbine', 'longbow', 'p9']) {
+    const m = make('market', 'tdm', true); run(m, 5.2); const p = m.player, c = p.cmd; m.step(1 / 60); p.w[0] = buildWeapon(gun, []); p.w[0].ammo ??= p.w[0].mag; p.w[0].left ??= 0; p.hp = 1e6; const shots = p.shots; let at = -1; Object.assign(c, { raise: true, sprint: true, mz: 1 });
+    for (let i = 0; i < 120; i++) { c.fire = i > 20 && i < 24; if (i === 22) assert.equal(p.shots, shots); const n = p.shots; m.step(1 / 60); if (p.shots > n) { assert.ok(p.ads >= 0.9, `${gun} fired at ${p.ads}`); if (at < 0) at = i; } }
+    assert.ok(at > 0 && at < 21 + p.w[0].ads * 60 + 6, `${gun} fired at step ${at}`); assert.equal(p.shots, shots + 1); assert.equal(p.ads, 0); assert.ok(p.sprinting || p.hitWall);
+  }
+});
+test('with aim first off, the shot is immediate', () => { const m = make('market', 'tdm', true); run(m, 5.2); const p = m.player, n = p.shots; p.cmd.fire = true; m.step(1 / 60); assert.equal(p.shots, n + 1); });

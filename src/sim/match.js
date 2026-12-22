@@ -105,13 +105,21 @@ export class Match {
     if ((this.leadT += dt) > 45 && this.mode !== 'ffa') { this.leadT = 0; const d = this.score[0] - this.score[1], t = d > 0 ? 0 : 1; if (Math.abs(d) > this.cfg.limit * 0.12) this.emit({ t: 'lead', team: t, up: R() < 0.5 }); }
   }
 
+  // With `raise` on, fire brings the sights up first and the shot leaves once they are there. A quick tap still gets its shot,
+  // and the sights stay up for a moment so the next tap is instant.
+  trigger(e, dt) {
+    const c = e.cmd; if (!c.raise) { e.aimIn = c.ads; e.trig = c.fire; e.want = e.pull = false; e.sightT = 0; return; }
+    if (c.fire && !e.pull) e.want = true; e.pull = c.fire; if (e.reloadT > 0 || e.swapT > 0 || e.meleeT > 0) e.want = false;
+    const up = c.fire || e.want; e.sightT = up ? 0.35 : Math.max(0, (e.sightT || 0) - dt); e.aimIn = c.ads || e.sightT > 0; e.trig = up && e.ads >= 0.9; if (e.trig) e.want = false;
+  }
+
   move(e, dt) {
-    const c = e.cmd, w = e.w[e.cur], frozen = this.state === 'count';
+    this.trigger(e, dt); const c = e.cmd, w = e.w[e.cur], frozen = this.state === 'count';
     const ducks = c.crouch || e.slide > 0;
     e.crouch = clamp(e.crouch + (ducks ? dt : -dt) * 7, 0, 1);
     if (!ducks && e.crouch > 0 && e.h < 1.79 && !this.world.free(e.x, e.y + 0.1, e.z, 0.3, 1.7)) e.crouch = 1;
     e.h = 1.8 - e.crouch * 0.6; e.eye = 1.64 - e.crouch * 0.58;
-    const run = c.sprint && c.mz > 0.5 && !c.ads && !c.fire && e.crouch < 0.3 && e.reloadT <= 0;
+    const run = c.sprint && c.mz > 0.5 && !e.aimIn && !c.fire && e.crouch < 0.3 && e.reloadT <= 0;
     e.sprinting = run && e.grounded;
     let l = Math.hypot(c.mx, c.mz), mx = c.mx, mz = c.mz; if (l > 1) { mx /= l; mz /= l; l = 1; }
     let sp = (run ? 6.7 : 4.7) * w.move * (e.perk === 'runner' ? 1.06 : 1) * (1 - e.ads * (w.scope ? 0.55 : 0.38)) * (1 - e.crouch * 0.5); if (frozen) sp = 0;
@@ -137,7 +145,7 @@ export class Match {
     const heal = e.perk === 'tough' ? 2.6 : 4.2; if (e.hp < 100 && this.time - e.hurtAt > heal) { e.hp = Math.min(100, e.hp + dt * 46); if (e.hp === 100) e.damage.clear(); }
     e.cd -= dt; e.meleeT -= dt; e.bloom = Math.max(0, e.bloom - dt * 7);
     if (e.swapT > 0) e.swapT -= dt;
-    const aim = c.ads && !e.sprinting && e.reloadT <= 0 && e.swapT <= 0 && e.meleeT <= 0;
+    const aim = e.aimIn && !e.sprinting && e.reloadT <= 0 && e.swapT <= 0 && e.meleeT <= 0;
     e.ads = clamp(e.ads + (aim ? dt : -dt * 1.3) / w.ads, 0, 1);
     if (this.time - (e.shotAt || -9) > 0.09) { const f = Math.exp(-dt * 7.5); e.rp *= f; e.ry *= f; }
     if (c.swap >= 0 && c.swap !== e.cur && e.swapT <= 0) { e.cur = c.swap; e.swapT = w.fast ? 0.28 : 0.42; e.reloadT = 0; e.burst = 0; e.ads = 0; this.emit({ t: 'swap', e }); return; }
@@ -147,10 +155,10 @@ export class Match {
     if (c.nade && e.nades > 0 && e.meleeT <= 0) { e.nades--; this.throwNade(e); }
     if (c.melee && e.meleeT <= 0) { e.meleeT = 0.65; e.reloadT = 0; this.melee(e); if (!e.alive || this.state === 'over') return; }
     // Trigger
-    const press = c.fire && !e.held; e.held = c.fire;
+    const press = e.trig && !e.held; e.held = e.trig;
     if (e.reloadT > 0 || e.swapT > 0 || e.meleeT > 0.2) return;
     if (press && w.ammo <= 0) { this.emit({ t: 'dry', e }); return; }
-    if (w.burst) { if (press && e.burst <= 0 && e.cd <= 0) e.burst = w.burst; if (e.burst > 0 && e.cd <= 0 && w.ammo > 0) { e.burst--; this.fire(e, w); if (e.burst === 0) e.cd = w.burstGap; } if (w.ammo <= 0) e.burst = 0; } else if ((w.auto ? c.fire : press || (c.fire && e.tapHold)) && e.cd <= 0 && w.ammo > 0) this.fire(e, w);
+    if (w.burst) { if (press && e.burst <= 0 && e.cd <= 0) e.burst = w.burst; if (e.burst > 0 && e.cd <= 0 && w.ammo > 0) { e.burst--; this.fire(e, w); if (e.burst === 0) e.cd = w.burstGap; } if (w.ammo <= 0) e.burst = 0; } else if ((w.auto ? e.trig : press || (e.trig && e.tapHold)) && e.cd <= 0 && w.ammo > 0) this.fire(e, w);
   }
 
   fire(e, w) {

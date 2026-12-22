@@ -15,7 +15,7 @@ export function initInput(canvas, handlers) {
   document.addEventListener('mousedown', (e) => { if (state.locked) { mouse |= 1 << e.button; if (e.button === 0) once.add('Mouse0'); } }); document.addEventListener('mouseup', (e) => { mouse &= ~(1 << e.button); }); document.addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('wheel', (e) => { if (state.locked) wheel = Math.sign(e.deltaY); }, { passive: true });
   document.addEventListener('pointerlockchange', () => { state.locked = document.pointerLockElement === canvas; mouse = 0; if (!state.locked) handlers.unlock?.(); });
-  if (isTouch) initTouch();
+  profile.set.raise ??= isTouch; if (isTouch) initTouch();
 }
 const clampMove = (v) => Math.max(-250, Math.min(250, v));
 export const lock = (canvas) => { if (window.deck) window.deck.lock(); else if (!isTouch) { try { const p = canvas.requestPointerLock({ unadjustedMovement: true }); p?.catch?.(() => canvas.requestPointerLock()?.catch?.(() => {})); } catch { /* needs a click */ } } };
@@ -24,7 +24,7 @@ function initTouch() {
   const pad = document.getElementById('touch'), base = document.getElementById('stick'), knob = base.firstElementChild, T = new Map();
   const start = (e) => {
     const b = e.target.closest('[data-act]'), act = b?.dataset.act; e.preventDefault(); const t = { id: e.pointerId, x: e.clientX, y: e.clientY, act, b }; T.set(e.pointerId, t); try { pad.setPointerCapture(e.pointerId); } catch { /* old browser */ }
-    if (act) { b.classList.add('on'); if (navigator.vibrate && profile.set.buzz) navigator.vibrate(8); if (act === 'fire') { touch.firing++; touch.fire = true; once.add('Mouse0'); t.look = true; } else if (act === 'ads') { touch.ads = !touch.ads; b.classList.toggle('held', touch.ads); if (touch.ads) once.add('snap'); t.look = true; } else if (act === 'crouch') { once.add('crouch'); } else once.add(act); if (act === 'jump') t.look = true; return; }
+    if (act) { b.classList.add('on'); if (navigator.vibrate && profile.set.buzz) navigator.vibrate(8); if (act === 'fire') { touch.firing++; touch.fire = true; once.add('Mouse0'); if (profile.set.raise) once.add('snap'); t.look = true; } else if (act === 'ads') { touch.ads = !touch.ads; b.classList.toggle('held', touch.ads); if (touch.ads) once.add('snap'); t.look = true; } else if (act === 'crouch') { once.add('crouch'); } else once.add(act); if (act === 'jump') t.look = true; return; }
     if (e.clientX < innerWidth * 0.42) { t.stick = true; const r = base.offsetWidth / 2; t.cx = Math.max(r + 8, Math.min(innerWidth * 0.36, e.clientX)); t.cy = Math.min(innerHeight - r - 8, Math.max(r, e.clientY)); base.style.transform = `translate(${t.cx - r}px, ${t.cy - r}px)`; base.classList.add('on'); stick.on = true; } else t.look = true;
   };
   const move = (e) => {
@@ -48,7 +48,7 @@ export function read(cmd, ads, dt = 1 / 60) {
     if (H[B.L3]) state.padRun = true; if (py > -0.5) state.padRun = false; sp ||= !!state.padRun; if (H[B.MENU]) document.dispatchEvent(new Event('padpause')); if (!hud.quickPad(H)) streak ||= !!H[B.RIGHT];
   }
   cmd.hop = hit('jump') || cmd.hop; cmd.tap = hit('Mouse0') || cmd.tap;
-  Object.assign(cmd, { mx: Math.max(-1, Math.min(1, mx)), mz: Math.max(-1, Math.min(1, mz)), sprint: sp, fire, ads: aim, jump, crouch: cr, reload: rel || cmd.reload, melee: mel || cmd.melee, nade: nade || cmd.nade, swap: w >= 0 ? w : swap ? 9 : cmd.swap });
+  Object.assign(cmd, { mx: Math.max(-1, Math.min(1, mx)), mz: Math.max(-1, Math.min(1, mz)), sprint: sp, fire, raise: !!S.raise, ads: aim, jump, crouch: cr, reload: rel || cmd.reload, melee: mel || cmd.melee, nade: nade || cmd.nade, swap: w >= 0 ? w : swap ? 9 : cmd.swap });
   const s = SENS * S.sens * (1 - ads * (1 - S.adsSens)), out = { yaw: -lx * s - ax * 3.4 * dt * S.sens, pitch: (-ly * s - ay * 2.4 * dt * S.sens) * (S.invert ? -1 : 1), streak, chat: hit('KeyT', 'Enter'), snap: hit('snap') || (aim && !read.aim), moving: Math.hypot(mx, mz) > 0.2, looking: Math.abs(lx) + Math.abs(ly) > 0.2 || !!(ax || ay), pad: pad.on || isTouch }; read.aim = aim; lx = ly = wheel = 0; once.clear(); return out;
 }
 export const held = (c) => down.has(c); export const clearInput = () => { down.clear(); once.clear(); lx = ly = mouse = 0; touch.reset?.(); };
