@@ -39,7 +39,7 @@
 - Nine maps in three sizes (`size` in `src/sim/maps.js`): `s` 16 players, `m` 20, `l` 24 (Free-for-All 10, 12, 14). `rules()` in `match.js` gives player counts and limits. The first three maps are in `maps.js`, the larger ones in `large.js` and `huge.js`, built with `bigkit.js` (houses, wagons, planes, trees).
 - `outskirts.js` puts open ground, a ring road, houses and watchtowers round every map, opens the old outer wall, and moves flags out there. `map.core` is the size of the built-up middle; `map.perches` lists the high places outside it.
 - Soldiers (`soldier.js`) are built from a class and a number (`lookOf`): twelve looks per class and side. Cloth and accent colours always show the side.
-- The red dot sight (`redDot` in `guns.js`) copies a picture the owner sent: wide window, flat top, bulging sides, small red dot. Reloads end on one click at one pitch, with nothing falling.
+- The red dot sight (`redDot` in `guns.js`) copies a picture the owner sent: wide window, flat top, bulging sides, small red dot. `DOT` keeps it as wide as the rail: the owner found the full size too big. A gun's own scope comes off when it goes on. Reloads end on one click at one pitch, with nothing falling.
 - A new map also needs: an entry in `ZONES` (`personas.js`), voice lines for new place names (`tools/`), a bake (`node scripts/bake.js ID`) and a picture in `public/maps/`.
 - Map choice is `profile.set.pick`: empty means the lobby votes between three random maps, an id means always that map. If a bigger map wins the vote, more people join before the start.
 - On bigger maps (`reach > 32`) players come back near the fight and bots look for enemies after four quiet seconds. Route searches are capped and limited to one new route a step, so steps stay short.

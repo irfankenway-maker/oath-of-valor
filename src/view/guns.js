@@ -12,7 +12,13 @@ const K = 0x3c4254, K2 = 0x545d72, K3 = 0x2a2e3d, TAN = 0xb98f5e, OD = 0x5d6b4a,
 // Red dot sight: a wide open window with a flat top and round sides, thin all round, on a low angular housing.
 // Flat along the top and bottom, sides that bulge out, with a clear corner where they meet.
 const windowShape = (w, h, flat) => { const s = [], arc = (sgn) => { for (let i = 0; i <= 10; i++) { const v = -1 + i / 5; s.push([sgn * (flat + (w - flat) * (1 - v * v)), sgn * v * h]); } }; arc(1); arc(-1); return s.map(([x, y]) => new THREE.Vector2(x, y)); };
-function redDot(y, at, z) {
+// Drawn large, then brought down to DOT of that size so it is about as wide as the rail, and clamped onto it.
+const DOT = 0.62, SEAT = 0.004;
+function redDot(y, z) {
+  const parts = bigDot(0, 0.05, 0).map((g) => g.scale(DOT, DOT, DOT).translate(0, y + SEAT, z)), m = z + 0.013;
+  return [...parts, B(0.037, 0.011, 0.05, 0, y - 0.001, m, K3), B(0.0045, 0.013, 0.034, -0.0185, y - 0.005, m, K3), B(0.0045, 0.013, 0.034, 0.0185, y - 0.005, m, K3), C(0.0042, 0.006, 0.0225, y - 0.004, m, STEEL, 8)];
+}
+function bigDot(y, at, z) {
   const ring = (w, h, f, t, d, zz, c) => { const s = new THREE.Shape(windowShape(w, h, f)); s.holes.push(new THREE.Path(windowShape(w - t, h - t, f - t * 0.25).reverse())); return paint(new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }).translate(0, at, zz - d / 2), c); }, poly = (l, d, zz, c) => paint(new THREE.ExtrudeGeometry(new THREE.Shape(l.map((p) => new THREE.Vector2(...p))), { depth: d, bevelEnabled: false }).translate(0, 0, zz), c);
   const top = at - 0.0275, o = [ring(0.04, 0.0285, 0.0262, 0.0048, 0.011, z, 0x4a4032), ring(0.0354, 0.0239, 0.0252, 0.0007, 0.012, z, 0x3f7690)];
   // Neck with a ribbed wheel, then the housing: narrow on top, sloping out to its full width.
@@ -48,8 +54,10 @@ const cache = {};
 export function gunParts(id, att = []) {
   const key = id + att.join(); if (cache[key]) return cache[key];
   const g = G[id](), body = [...g.body]; let sight = g.ry + (g.small ? 0.018 : 0.05), optic = null, len = g.len;
+  // A gun's own scope or front post comes off when another sight goes on.
+  if (id !== 'longbow' && (id === 'vector' || att.includes('reddot') || att.includes('acog'))) for (let i = body.length; i--;) { body[i].computeBoundingBox(); const b = body[i].boundingBox; if ((b.min.y + b.max.y) / 2 > g.ry + 0.005) body.splice(i, 1); }
   if (id === 'longbow') { sight = 0.088; optic = 'scope'; } else if (g.tube && !att.includes('reddot') && !att.includes('acog')) { sight = 0.088; optic = 'tube'; } else if (att.includes('reddot') || id === 'vector') {
-    const y = g.ry; optic = 'dot'; sight = y + 0.05; body.push(...redDot(y, sight, g.oz));
+    const y = g.ry; optic = 'dot'; sight = y + SEAT + 0.05 * DOT; body.push(...redDot(y, g.oz));
   } else if (att.includes('acog')) { const y = g.ry; optic = 'tube'; sight = y + 0.042; body.push(C(0.021, 0.09, 0, y + 0.042, g.oz - 0.02, K3, 10), C(0.027, 0.03, 0, y + 0.042, g.oz - 0.07, K3, 10), B(0.022, 0.02, 0.06, 0, y + 0.012, g.oz - 0.02, K), B(0.012, 0.01, 0.05, 0, y + 0.066, g.oz - 0.02, ORG)); } else body.push(...irons(g.ry, -g.len * (g.small ? 0.8 : 0.72), g.small ? 0.03 : 0.05, sight - g.ry));
   if (att.includes('suppressor')) { body.push(C(g.small ? 0.015 : 0.021, 0.17, 0, g.small ? 0.014 : 0.008, -len - 0.07, K3, 8)); len += 0.15; }
   if (att.includes('brake')) body.push(C(0.023, 0.06, 0, 0.007, -len - 0.02, STEEL, 6));
