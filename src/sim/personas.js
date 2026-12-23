@@ -20,7 +20,7 @@ export function makePersona(taken, skill, forceStyle) {
   taken.add(name);
   const talent = (R() + R() - 1) * 0.42, s = Math.max(0.05, Math.min(0.98, skill + talent));
   const style = forceStyle || pick(STYLES), level = Math.max(1, Math.min(40, Math.round(s * 30 + (R() - 0.4) * 16))), cls = pick(['assault', 'assault', 'assault', 'engineer', 'engineer', 'engineer', 'support', 'support', 'support', 'recon', 'recon', 'recon']);
-  const guns = PRIMARIES.filter((k) => WEAPONS[k].by.includes(cls)), own = guns.filter((k) => WEAPONS[k].lvl <= level + 4);
+  const guns = PRIMARIES.filter((k) => WEAPONS[k].by.includes(cls)), own = guns.filter((k) => WEAPONS[k].lvl <= level + 4 && !WEAPONS[k].pierce);
   return {
     name, clan: pick(CLANS), style, talent, skill: s, level, cls,
     ping: 18 + ((R() * R() * 90) | 0), aggro: 0.25 + R() * 0.75, camper: R() < 0.16, talk: style === 'quiet' ? 0.1 : 0.4 + R() * 0.6,
@@ -151,7 +151,7 @@ export class Chatter {
       const memo = a ? (v.killedBy[a.id] || 0) : 0;
       if (a && a !== v) {
         if (memo >= 3) this.react('dieTo', v, { who, zone }, a.isPlayer ? 0.6 : 0.3);
-        else if (ev.w === 'longbow') this.react('snipe', v, { who }, 0.3); else if (ev.w === 'breacher') this.react('shotty', v, { who }, 0.35);
+        else if (WEAPONS[ev.w]?.scope) this.react('snipe', v, { who }, 0.3); else if (WEAPONS[ev.w]?.pellets) this.react('shotty', v, { who }, 0.35);
         else if (ev.w === 'ram') this.react('ran', v, { who }, 0.6); else if (ev.w === 'cannon' || ev.w === 'auto' || ev.w === 'mg') this.react('tanked', v, { who, zone }, 0.3, { team: team && R() < 0.5 });
         else if (ev.w === 'frag' || ev.w === 'thumper') this.react('nade', v, { who }, 0.4); else this.react('die', v, { who, zone }, a.isPlayer ? 0.24 : 0.12);
         if (ev.shut >= 4) this.react('shut', a, { who: v.name }, 0.6, { wait: 1.5 }); else if (a.streak >= 4 && a.streak % 2 === 0) this.react('streak', a, { n: a.streak, zone }, 0.5, { wait: 1.5 });

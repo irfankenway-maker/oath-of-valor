@@ -1,6 +1,6 @@
 // The match: players, classes, shooting, modes. Vehicles are in vehicles.js, gadgets and revives in gear.js. No DOM and no three.js, so it also runs in Node for tests.
 import { World, moveBody, SHOT, SIGHT } from './world.js';
-import { CLASSES, WEAPONS, buildWeapon, classOf } from './weapons.js';
+import { CLASSES, SECONDARIES, WEAPONS, buildWeapon, canAttach, classOf } from './weapons.js';
 import { Garage } from './vehicles.js';
 import { DOWN, Gear } from './gear.js';
 import { Bot, wrap } from './bot.js';
@@ -50,7 +50,7 @@ export class Match {
     if (e.isPlayer) e.load = loadout; else {
       const cls = q.p.cls || classOf(q.p.fav), w = WEAPONS[q.p.fav], att = [];
       if (R() < 0.6 && !w.scope) att.push(R() < 0.75 ? 'reddot' : 'acog'); if (R() < 0.2) att.push('suppressor');
-      e.load = { cls, primary: q.p.fav, pAtt: q.p.fav === 'breacher' ? att.filter((a) => a !== 'acog') : att, secondary: q.p.level > 9 && R() < 0.4 ? 'magnum' : 'p9', sAtt: [], perk: ['runner', 'hands', 'ghost', 'tough', 'scav'][(R() * 5) | 0] };
+      e.load = { cls, primary: q.p.fav, pAtt: att.filter((a) => canAttach(q.p.fav, a)), secondary: R() < 0.35 ? 'p9' : SECONDARIES.filter((k) => WEAPONS[k].lvl <= q.p.level + 2 && WEAPONS[k].load !== 'twin').sort(() => R() - 0.5)[0], sAtt: [], perk: ['runner', 'hands', 'ghost', 'tough', 'scav'][(R() * 5) | 0] };
       e.bot = new Bot(this, Object.assign(e, { w: [buildWeapon(e.load.primary), buildWeapon('p9')] }));
     }
     return e;
@@ -228,7 +228,7 @@ export class Match {
       const a = R() * 6.283, r = Math.sqrt(R()) * spread, yaw = e.yaw + e.ry + Math.cos(a) * r, pit = clamp(e.pitch + e.rp + Math.sin(a) * r, -1.5, 1.5);
       const dx = -Math.sin(yaw) * Math.cos(pit), dy = Math.sin(pit), dz = -Math.cos(yaw) * Math.cos(pit);
       const h = this.trace(e, ox, oy, oz, dx, dy, dz, 220); ends.push(h);
-      if (h.ent) { any = true; const f = clamp((h.t - w.range[0]) / (w.range[1] - w.range[0]), 0, 1), dmg = (w.dmg[0] + (w.dmg[1] - w.dmg[0]) * f) * (h.part === 'head' ? w.head : h.part === 'legs' ? 0.9 : 1), q = hits.get(h.ent) || { d: 0, head: false }; q.d += dmg; q.head ||= h.part === 'head'; hits.set(h.ent, q); } else if (h.veh && h.veh.D.armor) this.hurtVehicle(h.veh, e, w.dmg[1] * h.veh.D.armor, w.id);
+      if (h.ent) { any = true; const f = clamp((h.t - w.range[0]) / (w.range[1] - w.range[0]), 0, 1), dmg = (w.dmg[0] + (w.dmg[1] - w.dmg[0]) * f) * (h.part === 'head' ? w.head : h.part === 'legs' ? 0.9 : 1), q = hits.get(h.ent) || { d: 0, head: false }; q.d += dmg; q.head ||= h.part === 'head'; hits.set(h.ent, q); } else if (h.veh && (h.veh.D.armor || w.pierce)) this.hurtVehicle(h.veh, e, w.pierce || w.dmg[1] * h.veh.D.armor, w.id);
     }
     if (any) e.hits++;
     const g = e.isPlayer ? 1 - e.ads * 0.15 : 1; e.rp = Math.min(0.32, e.rp + w.kick[0] * D2R * g * (0.85 + R() * 0.3)); e.ry += (R() - 0.5) * 2 * w.kick[1] * D2R * g;

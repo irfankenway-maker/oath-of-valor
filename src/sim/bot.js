@@ -79,11 +79,12 @@ export class Bot {
     if (best) {
       if (best !== this.target) {
         const d = Math.hypot(best.x - e.x, best.z - e.z), warned = m.time - e.hurtAt < 1.2 || (this.last && m.time - this.last.at < 2);
-        this.target = best; this.err = this.err0 * (1 + d / 45); this.seen = (this.react * (0.75 + R() * 0.6) + d * 0.004) * (warned ? 0.6 : 1) * (best.isPlayer ? m.ease : 1); this.head = R() < 0.06 + this.s * 0.24;
+        this.target = best; this.err = this.err0 * (1 + d / 45); this.seen = (this.react * (0.75 + R() * 0.6) + d * 0.004) * (warned ? 0.6 : 1) * (best.isPlayer ? m.ease : 1); this.head = R() < (0.06 + this.s * 0.24) * (best.isPlayer ? 0.4 : 1); if (best.isPlayer) { this.err *= 1.35; this.seen += d * 0.004 * m.soft; this.tvx = best.vx; this.tvz = best.vz; }
         if (R() < 0.12) m.callout(e, 'contact', best); if (e.cls === 'assault' && R() < 0.22) { this.lob = best; this.preyT = 0.35; }
       }
       this.last = { x: best.x, y: best.y, z: best.z, at: m.time, who: best }; this.lostAt = m.time;
       if (m.time - (best.spotT || -9) > 1.5) { best.spotT = m.time; m.intel.push({ x: best.x, y: best.y, z: best.z, at: m.time, who: best, team: e.team }); }
+      this.mob = best.isPlayer && m.ents.filter((o) => o !== e && o.bot?.target === best && o.alive && Math.hypot(o.x - best.x, o.z - best.z) < bs).length > 1;
     } else if (this.target) {
       const l = this.target; this.target = null;
       if (l.alive && this.last && e.hp > 45 && R() < this.p.aggro) { this.goto(this.last.x, this.last.y, this.last.z); this.hold = 0.3; } else if (!l.alive) { this.pause = R() * 0.35; }
@@ -106,11 +107,13 @@ export class Bot {
     if (!e.veh && this.shootLauncher(dt, c)) { wantYaw = this.wy; wantPitch = this.wp; turn *= 1.4; if (t) { if ((this.strafeT -= dt) < 0) { this.strafeT = 0.6 + R() * 0.8; this.strafe *= -1; } c.mx = this.strafe * 0.7; this.edge(c); } }
     else if (t && !(this.duty?.k === 'revive' && Math.hypot(this.duty.o.x - e.x, this.duty.o.z - e.z) < (this.duty.o.isPlayer ? 26 : 9) && Math.hypot(t.x - e.x, t.z - e.z) > (this.duty.o.isPlayer ? 10 : 13))) {
       this.duty = null; const d = Math.hypot(t.x - e.x, t.z - e.z), lead = 0.03;
-      const ty = t.y + (this.head ? t.eye + 0.02 : t.eye * 0.74), tx = t.x + t.vx * lead, tz = t.z + t.vz * lead;
+      // Against the player they aim like people: a change of direction fools them for a moment, being hit shakes them, distance makes it harder, and when several shoot at once only the nearest two have a steady hand.
+      let sway = 1, late = 0; if (t.isPlayer) { const q = Math.min(1, dt / (0.16 + 0.16 * m.soft)); this.tvx += (t.vx - this.tvx) * q; this.tvz += (t.vz - this.tvz) * q; late = 0.12 * m.soft; sway = m.soft * (m.time - e.hurtAt < 0.5 ? 1.5 : 1) * (this.mob ? 1.45 : 1); }
+      const ty = t.y + (this.head ? t.eye + 0.02 : t.eye * 0.74), tx = t.x + t.vx * lead + (late ? (this.tvx - t.vx) * late : 0), tz = t.z + t.vz * lead + (late ? (this.tvz - t.vz) * late : 0);
       this.err += (this.err1 * (1 + Math.hypot(t.vx, t.vz) * 0.13 + Math.hypot(e.vx, e.vz) * 0.06) - this.err) * Math.min(1, dt * this.settle);
-      const k = m.time * 1.9, far = this.err / (1 + Math.max(0, d - 18) / 38); // people take more care over a long shot
-      wantYaw = Math.atan2(-(tx - e.x), -(tz - e.z)) + Math.sin(k + this.ex) * Math.cos(k * 0.63 + this.ey) * far * 1.35 * (t.isPlayer ? m.soft : 1);
-      wantPitch = Math.atan2(ty - (e.y + e.eye), d) + Math.sin(k * 1.13 + this.ey) * far * 0.75 * (t.isPlayer ? m.soft : 1) - e.rp * lerp(0.45, 0.9, this.s);
+      const k = m.time * 1.9, far = this.err / (1 + Math.max(0, d - 18) / (t.isPlayer ? 38 + 60 * m.soft : 38)); // people take more care over a long shot
+      wantYaw = Math.atan2(-(tx - e.x), -(tz - e.z)) + Math.sin(k + this.ex) * Math.cos(k * 0.63 + this.ey) * far * 1.35 * sway;
+      wantPitch = Math.atan2(ty - (e.y + e.eye), d) + Math.sin(k * 1.13 + this.ey) * far * 0.75 * sway - e.rp * lerp(0.45, 0.9, this.s);
       turn *= 1.5; this.seen -= dt;
       const off = Math.hypot(wrap(wantYaw - e.yaw), wantPitch - e.pitch);
       c.ads = d > 5 || w.scope;

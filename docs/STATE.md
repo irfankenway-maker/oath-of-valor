@@ -64,6 +64,12 @@
 - On opening, the Deck build puts its own pictures (`desktop/art/`) into the Steam library (`desktop/art.cjs`, checked by `desktop/art.test.mjs`). Each picture is set once per version of it, and one the player chose stays.
 - To release: raise the version in `desktop/package.json`, push, and publish a GitHub release tagged `vX.Y.Z`. The workflow builds the AppImage with the tag's version and attaches it. Installed copies pick it up from there, so keep the asset's name.
 
+- Since 1.9.0 there are 35 guns. The stats are in `weapons.js`, the older models in `guns.js`, the newer ones in `moreguns.js`. Extra fields: `act` (pump, bolt, lever), `load` (shell, wheel, belt, twin: the reload sound), `quiet` (built-in suppressor), `scope`, and `pierce` (damage to any vehicle; other players never pick such a gun). Models: `scoped`, `lever`, `zf` and `zr` (where the front and rear sights stand).
+- Enemy aim against the player is softer than against others (`bot.js`): slower to react at range, late when the player changes direction, worse when hurt, and worse when several enemies already aim at the player. The owner found it unfair before.
+- Pressing sprint while crouched stands up and runs (`read` in `input.js`). Sprinting and then crouching still slides.
+- The spawn screen keeps every place in a fixed spot. The owner found moving buttons annoying. Keep it so.
+- Aim assist on a controller is 0.4 of full by default, with a slider (`set.pull`).
+
 ## Next
 - Play on a real Steam Deck and tune stick speed and aim assist.
 - Play on the real phone and tune look speed, aim assist and button places.
