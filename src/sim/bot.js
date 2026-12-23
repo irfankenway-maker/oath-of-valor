@@ -1,5 +1,6 @@
 // Computer players. They use the same commands, guns, speed and recoil as the human.
 import { Crew } from './crew.js';
+import { Roles } from './roles.js';
 const R = Math.random;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const wrap = (a) => { a = (a + Math.PI) % (Math.PI * 2); return a < 0 ? a + Math.PI : a - Math.PI; };
@@ -9,21 +10,29 @@ export class Bot {
   constructor(m, e) {
     this.m = m; this.e = e; this.p = e.p; const s = this.s = e.p.skill;
     this.react = lerp(0.62, 0.24, s); this.err0 = lerp(0.15, 0.06, s); this.err1 = lerp(0.052, 0.014, s); this.turn = lerp(3.6, 8.5, s); this.settle = lerp(1.1, 2.7, s);
-    this.reset();
+    this.far = 100; this.reset();
   }
   reset() {
     this.path = null; this.i = 0; this.goal = null; this.target = null; this.seen = 0; this.lostAt = -9; this.think = R() * 0.2; this.err = this.err0; this.ex = R() * 9; this.ey = R() * 9; this.hold = 0; this.fireT = 0; this.pause = 0;
-    this.strafe = R() < 0.5 ? 1 : -1; this.strafeT = 0; this.last = null; this.stuck = 0; this.px = this.e.x; this.pz = this.e.z; this.seed = R() * 100; this.lookY = null; this.nadeT = 4 + R() * 12; this.duty = null; this.prey = null; this.lob = null; this.preyT = 1; this.kind = R(); this.rideT = 0; this.inV = null; this.cover = null; this.foe = null;
+    this.strafe = R() < 0.5 ? 1 : -1; this.strafeT = 0; this.last = null; this.stuck = 0; this.px = this.e.x; this.pz = this.e.z; this.seed = R() * 100; this.lookY = null; this.nadeT = 4 + R() * 12; this.duty = null; this.prey = null; this.lob = null; this.preyT = 1; this.kind = R(); this.rideT = 0; this.inV = null; this.cover = null; this.foe = null; this.watch = null; this.low = false; this.hunt = null; this.nest = null;
   }
 
-  goto(x, y, z, max) {
+  goto(x, y, z, max = 14000) {
     const n = this.m.map.nav, a = n.near(this.e.x, this.e.y, this.e.z), b = n.near(x, y, z);
     if (!a || !b) return false;
-    this.m.pathAt = this.m.tick; this.path = n.path(a, b, this.seed, null, max); this.i = 1; return !!this.path;
+    this.m.pathAt = this.m.tick; this.path = n.path(a, b, this.seed, this.around(a, b), max); this.i = 1; return !!this.path;
+  }
+
+  // What makes a route worse: places where teammates just fell, and, on the way to somewhere outside, the built-up middle of the map.
+  around(a, b) {
+    const d = this.s > 0.35 ? this.m.danger(this.e.team) : null, { hw, hd } = this.m.map.core, w = hw * 0.8, l = hd * 0.7, out = (n) => Math.abs(n.x) > w || Math.abs(n.z) > l; if (this.kind > 0.85 || !out(a) || !out(b) || Math.hypot(a.x - b.x, a.z - b.z) < 30) return d;
+    return (n) => (Math.abs(n.x) < w && Math.abs(n.z) < l ? 0.8 : 0) + (d ? d(n) : 0);
   }
 
   pickGoal() {
-    const { m, e, p } = this, nav = m.map.nav; this.seed = R() * 100; this.objective = null;
+    const { m, e, p } = this, nav = m.map.nav; this.seed = R() * 100; this.objective = null; if (this.job()) return true;
+    // Snipers and people who like to sit still take a roof or a tower when one is near enough, and watch the long views from there.
+    const roofs = m.map.perches; if (roofs?.length && R() < (e.cls === 'recon' ? 0.55 : p.camper ? 0.35 : 0.05)) { let b = null, bs = 60; for (let i = 0; i < 10; i++) { const n = roofs[(R() * roofs.length) | 0], d = Math.hypot(n.x - e.x, n.z - e.z) + (m.ents.some((o) => o !== e && o.alive && Math.hypot(o.x - n.x, o.z - n.z) < 4) ? 40 : 0); if (d < bs) { bs = d; b = n; } } if (b && this.goto(b.x, b.y, b.z)) { this.hold = 9 + R() * 12; return true; } }
     if (m.mode === 'dom') {
       let best = null, bs = -1e9;
       for (const f of m.flags) {
@@ -52,7 +61,7 @@ export class Bot {
 
   sees(o) {
     const { e, m } = this, dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz);
-    if (d > 58) return false;
+    if (d > this.far) return false;
     const off = Math.abs(wrap(Math.atan2(-dx, -dz) - e.yaw));
     if (off > (o === this.target ? 1.5 : d < 3 ? 1.9 : 0.95)) return false;
     const ey = e.y + e.eye;
@@ -60,11 +69,11 @@ export class Bot {
   }
 
   look() { // perception, about 8 times a second
-    const { m, e } = this; let best = null, bs = 1e9;
+    const { m, e } = this; let best = null, bs = 1e9; this.crowd = 0;
     for (const o of m.ents) {
       if (!o.alive || o === e || m.friends(e, o) || o.shield > 0 || (o.veh && !o.veh.D.seats[o.seat].open)) continue;
       if (!this.sees(o)) continue;
-      const d = Math.hypot(o.x - e.x, o.z - e.z), s = d - (o === this.target ? 6 : 0) - (o.id === e.lastHitBy ? 8 : 0);
+      if (Math.hypot(o.x - e.x, o.z - e.z) < 45) this.crowd++; const d = Math.hypot(o.x - e.x, o.z - e.z), s = d - (o.hp < 45 ? 5 : 0) - (o === this.target ? 6 : 0) - (o.id === e.lastHitBy ? 8 : 0);
       if (s < bs) { bs = s; best = o; }
     }
     if (best) {
@@ -95,17 +104,17 @@ export class Bot {
 
     let wantYaw = e.yaw, wantPitch = 0, turn = this.turn;
     if (!e.veh && this.shootLauncher(dt, c)) { wantYaw = this.wy; wantPitch = this.wp; turn *= 1.4; if (t) { if ((this.strafeT -= dt) < 0) { this.strafeT = 0.6 + R() * 0.8; this.strafe *= -1; } c.mx = this.strafe * 0.7; this.edge(c); } }
-    else if (t && !(this.duty?.k === 'revive' && Math.hypot(this.duty.o.x - e.x, this.duty.o.z - e.z) < 7 && Math.hypot(t.x - e.x, t.z - e.z) > 13)) {
+    else if (t && !(this.duty?.k === 'revive' && Math.hypot(this.duty.o.x - e.x, this.duty.o.z - e.z) < (this.duty.o.isPlayer ? 26 : 9) && Math.hypot(t.x - e.x, t.z - e.z) > (this.duty.o.isPlayer ? 10 : 13))) {
       this.duty = null; const d = Math.hypot(t.x - e.x, t.z - e.z), lead = 0.03;
       const ty = t.y + (this.head ? t.eye + 0.02 : t.eye * 0.74), tx = t.x + t.vx * lead, tz = t.z + t.vz * lead;
       this.err += (this.err1 * (1 + Math.hypot(t.vx, t.vz) * 0.13 + Math.hypot(e.vx, e.vz) * 0.06) - this.err) * Math.min(1, dt * this.settle);
-      const k = m.time * 1.9;
-      wantYaw = Math.atan2(-(tx - e.x), -(tz - e.z)) + Math.sin(k + this.ex) * Math.cos(k * 0.63 + this.ey) * this.err * 1.35 * (t.isPlayer ? m.soft : 1);
-      wantPitch = Math.atan2(ty - (e.y + e.eye), d) + Math.sin(k * 1.13 + this.ey) * this.err * 0.75 * (t.isPlayer ? m.soft : 1) - e.rp * lerp(0.45, 0.9, this.s);
+      const k = m.time * 1.9, far = this.err / (1 + Math.max(0, d - 18) / 38); // people take more care over a long shot
+      wantYaw = Math.atan2(-(tx - e.x), -(tz - e.z)) + Math.sin(k + this.ex) * Math.cos(k * 0.63 + this.ey) * far * 1.35 * (t.isPlayer ? m.soft : 1);
+      wantPitch = Math.atan2(ty - (e.y + e.eye), d) + Math.sin(k * 1.13 + this.ey) * far * 0.75 * (t.isPlayer ? m.soft : 1) - e.rp * lerp(0.45, 0.9, this.s);
       turn *= 1.5; this.seen -= dt;
       const off = Math.hypot(wrap(wantYaw - e.yaw), wantPitch - e.pitch);
       c.ads = d > 5 || w.scope;
-      const max = w.pellets ? 15 : 60;
+      const max = w.pellets ? 17 : w.slot === 1 ? 32 : Math.min(100, w.range[1] * 1.15);
       if (this.seen < 0 && off < 0.05 + 0.5 / Math.max(2, d) && d < max && m.time - this.lostAt < 0.35 && (!w.scope || e.ads > 0.9)) {
         this.fireT -= dt;
         if (w.auto) { // bursts get shorter with distance
@@ -115,8 +124,8 @@ export class Bot {
       if (d < 1.9 && this.seen < 0 && R() < dt * 5) c.melee = true;
       if (e.cur === 2 && e.swapT <= 0) c.swap = 0;
       // Footwork
-      if ((this.strafeT -= dt) < 0) { this.strafeT = 0.35 + R() * 0.8; this.strafe = R() < 0.25 ? 0 : R() < 0.5 ? 1 : -1; this.duck = R() < 0.18 * this.s; this.adv = (d > 16 && w.range[0] < 16) || (d > 24 && !w.scope && !this.p.camper) ? 1 : d < 5 ? -0.4 : (R() - 0.4) * this.p.aggro; if (R() < 0.06 * this.s && d < 14) c.jump = true; }
-      const low = e.hp < 38 && this.p.aggro < 0.75;
+      if ((this.strafeT -= dt) < 0) { this.strafeT = 0.35 + R() * 0.8; this.strafe = R() < 0.25 ? 0 : R() < 0.5 ? 1 : -1; this.duck = R() < 0.18 * this.s; this.adv = (d > w.range[1] * 0.8 && w.range[0] < 16) || (d > w.range[1] * 0.85 && !w.scope && !this.p.camper) ? 1 : d < 5 ? -0.4 : (R() - 0.4) * this.p.aggro; if (R() < 0.06 * this.s && d < 14) c.jump = true; }
+      const crowd = this.crowd > 2 && this.s > 0.3, low = (e.hp < 38 && this.p.aggro < 0.85) || (crowd && e.hp < 75); // outnumbered or nearly down: break off
       if ((low || (w.ammo === 0 && w.left > 0)) && !this.cover) this.findCover(t);
       if (e.veh) { /* sitting */ } else if (this.cover) this.follow(dt, c); else { c.mx = this.strafe; c.mz = low ? -0.7 : this.adv || 0; c.crouch = this.duck; this.edge(c); }
       if (w.ammo === 0) { if (e.cur === 0 && e.w[1].ammo > 0 && d < 16) c.swap = 1; else c.reload = true; }
@@ -124,6 +133,7 @@ export class Bot {
       this.seen = 0; this.fireT = 0; if (!this.path) this.cover = null;
       if (e.cur > 0 && e.reloadT <= 0) c.swap = 0; else if (w.ammo < w.mag * 0.45 && w.left > 0) c.reload = true;
       // Grenade at a spot where someone was just seen
+      if (this.objective && e.cls === 'assault' && !this.last && (this.nadeT < 0) && R() < dt * 2) { const f = this.objective, i = f.owner !== e.team && m.intel.find((q) => q.team === e.team && m.time - q.at < 3 && q.who.alive && Math.hypot(q.x - f.x, q.z - f.z) < 9); if (i) this.last = { x: i.x, y: i.y, z: i.z, at: m.time, who: i.who }; } // clear the flag before walking onto it
       if ((this.nadeT -= dt) < 0 && e.nades > 0 && this.last && m.time - this.last.at < 2.5 && this.last.who.alive) {
         const d = Math.hypot(this.last.x - e.x, this.last.z - e.z);
         if (d > 9 && d < 26) { e.yaw = Math.atan2(-(this.last.x - e.x), -(this.last.z - e.z)); e.pitch = clamp(d * 0.018, 0.12, 0.5); c.nade = true; this.nadeT = 14 + R() * 14; if (R() < 0.5) m.callout(e, 'nade'); }
@@ -134,10 +144,14 @@ export class Bot {
       else if (!this.path || this.i >= this.path.length) {
         const f = this.objective, capping = f && f.owner !== e.team && Math.hypot(f.x - e.x, f.z - e.z) < m.wide + 0.2;
         if (capping && f.owner !== e.team) { this.hold = Math.max(this.hold, 0.3); c.crouch = this.s > 0.4; }
-        if ((this.hold -= dt) <= 0) { if (m.pathAt !== m.tick && !this.pickGoal()) this.pause = 0.5; /* one new route a step keeps every step short */ } else { if ((this.scanT = (this.scanT || 0) - dt) < 0) { this.scanT = 0.8 + R() * 1.2; this.scan = this.openDir(); } wantYaw = this.scan; }
+        if ((this.hold -= dt) <= 0) { if (m.pathAt !== m.tick && !this.pickGoal()) this.pause = 0.5; /* one new route a step keeps every step short */ } else { if ((this.scanT = (this.scanT || 0) - dt) < 0) { this.scanT = 0.8 + R() * 1.2; this.scan = this.openDir(); } wantYaw = this.scan; if (this.watch) { wantYaw = Math.atan2(-(this.watch.x - e.x), -(this.watch.z - e.z)) + Math.sin(m.time * 0.55 + this.seed) * 0.38; if (this.low) c.crouch = true; c.ads = !!w.scope || e.cls === 'recon'; if (m.time - e.hurtAt < 0.3 && this.hold > 1) this.hold = 0.2; /* found out: move */ } }
       } else {
         const far = this.path[Math.min(this.path.length - 1, this.i + 5)]; wantYaw = Math.atan2(-(far.x - e.x), -(far.z - e.z)); wantPitch = clamp((far.y - e.y) * 0.12, -0.3, 0.3);
         if (this.last && m.time - this.last.at < 2.5 && this.last.who.alive) wantYaw = Math.atan2(-(this.last.x - e.x), -(this.last.z - e.z));
+        else if (this.objective && this.s > 0.2) { // on the way: keep an eye on the objective, or on the last place an enemy was marked, when it is roughly ahead
+          if ((this.peekT = (this.peekT || 0) - dt) < 0) { this.peekT = 1.4 + R() * 1.6; const i = m.intel.filter((q) => q.team === e.team && m.time - q.at < 5 && Math.hypot(q.x - e.x, q.z - e.z) < 90).at(-1), q = i || this.objective; this.peek = Math.hypot(q.x - e.x, q.z - e.z) > 14 ? Math.atan2(-(q.x - e.x), -(q.z - e.z)) : null; }
+          if (this.peek != null && this.peekT > 0.5 && Math.abs(wrap(this.peek - wantYaw)) < 1.3) wantYaw = this.peek;
+        }
         this.follow(dt, c); const near = this.last && m.time - this.last.at < 3;
         c.sprint = !near && c.mz > 0.8 && !e.reloadT && this.path.length - this.i > 5;
       }
@@ -152,7 +166,7 @@ export class Bot {
 
   openDir() { // face the longest nearby view
     const { e, m } = this; let b = e.yaw, bs = 0;
-    for (let i = 0; i < 6; i++) { const a = R() * 6.283, h = m.world.ray(e.x, e.y + e.eye, e.z, -Math.sin(a), 0, -Math.cos(a), 30), d = h ? h.t : 30; if (d + R() * 6 > bs) { bs = d; b = a; } }
+    for (let i = 0; i < 6; i++) { const a = R() * 6.283, h = m.world.ray(e.x, e.y + e.eye, e.z, -Math.sin(a), 0, -Math.cos(a), 90), d = Math.min(70, h ? h.t : 90); if (d + R() * 22 > bs) { bs = d; b = a; } }
     return b;
   }
 
@@ -185,4 +199,4 @@ export class Bot {
     c.mx = dx * k - dz * s; c.mz = -dx * s - dz * k;
   }
 }
-Object.assign(Bot.prototype, Crew);
+Object.assign(Bot.prototype, Crew, Roles);

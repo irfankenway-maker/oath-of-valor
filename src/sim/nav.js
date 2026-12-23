@@ -11,6 +11,8 @@ export class Nav {
     let nodes = [];
     for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) {
       const x = this.cx(i), z = this.cz(j);
+      const plain = !world.query(x - 1, 0.05, z - 1, x + 1, 8, z + 1, SOLID).length; // open ground all round: most of a big map, and nothing to test
+      if (plain) { const n = { x, y: 0, z, i, j, links: [], id: nodes.length, plain }; nodes.push(n); cells[j * this.nx + i].push(n); continue; }
       const tops = new Set([0]);
       for (const b of world.query(x - 0.12, 0.05, z - 0.12, x + 0.12, 30, z + 0.12, SOLID)) if (b.y1 < 8) tops.add(b.y1);
       for (const y of [...tops].sort((a, b) => a - b)) {
@@ -31,7 +33,7 @@ export class Nav {
           const d = m.y - n.y;
           if (d > STEP || d < -DROP) continue;
           const y = Math.max(n.y, m.y);
-          if (!world.free((n.x + m.x) / 2, y + STEP, (n.z + m.z) / 2, R, 1.8 - STEP)) continue;
+          if (!n.plain && !world.free((n.x + m.x) / 2, y + STEP, (n.z + m.z) / 2, R, 1.8 - STEP)) continue;
           if (!best || m.y > best.y) best = m;
         }
         if (best && (k < 4 || Math.abs(best.y - n.y) <= STEP)) {
@@ -78,7 +80,7 @@ export class Nav {
   random(rng = Math.random) { return this.nodes[(rng() * this.nodes.length) | 0]; }
 
   // Each bot passes its own seed so squads spread over different lanes.
-  path(a, b, seed = 0, danger = null, max = 9000) { // max: give up on a search this long and let the caller choose somewhere else
+  path(a, b, seed = 0, danger = null, max = 14000) { // max: give up on a search this long and let the caller choose somewhere else
     if (!a || !b) return null;
     const { g, f, from, mark } = this;
     const run = ++this.run * 2;

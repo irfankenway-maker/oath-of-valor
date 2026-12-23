@@ -1,6 +1,6 @@
 """Records every line from lines.mjs with the free Kokoro speech model and packs them into public/voice/.
 Needs: pip install kokoro-onnx, the kokoro-v1.0.int8.onnx and voices-v1.0.bin files from its GitHub releases, and ffmpeg.
-Usage: node tools/lines.mjs | python tools/voices.py MODEL_DIR"""
+Usage: node tools/lines.mjs | python tools/voices.py MODEL_DIR [--all]"""
 import json, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from kokoro_onnx import Kokoro
@@ -13,8 +13,10 @@ def rec(l):
     v, s, lang = CAST[l['v']]; a, sr = k.create(l['t'].replace('UAV', 'U A V'), voice=v, speed=s, lang=lang)
     p = subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'f32le', '-ar', str(sr), '-ac', '1', '-i', '-', '-af', ANN if l['v'] == 'a' else RADIO, '-ar', '48000', '-c:a', 'libopus', '-b:a', '28k' if l['v'] == 'a' else '22k', '-f', 'ogg', '-'], input=a.astype('<f4').tobytes(), stdout=subprocess.PIPE, check=True)
     return p.stdout
-lines = json.load(sys.stdin); index = {}; pack = bytearray()
+lines = json.load(sys.stdin); index = {}; pack = bytearray(); old, data = {}, b''
+if '--all' not in sys.argv and os.path.exists(f'{out}/index.json'): old, data = json.load(open(f'{out}/index.json')), open(f'{out}/pack.bin', 'rb').read() # lines recorded before are kept; --all records everything again
+def get(l): at = old.get(f"{l['v']}|{l['t']}"); return data[at[0]:at[0] + at[1]] if at else rec(l)
 with ThreadPoolExecutor(3) as ex:
-    for l, b in zip(lines, ex.map(rec, lines)): index[f"{l['v']}|{l['t']}"] = [len(pack), len(b)]; pack += b
+    for l, b in zip(lines, ex.map(get, lines)): index[f"{l['v']}|{l['t']}"] = [len(pack), len(b)]; pack += b
 open(f'{out}/pack.bin', 'wb').write(pack); json.dump(index, open(f'{out}/index.json', 'w'), separators=(',', ':'))
 print(len(lines), 'lines', len(pack) // 1024, 'KB')

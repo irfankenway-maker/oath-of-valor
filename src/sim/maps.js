@@ -1,13 +1,14 @@
 // The first three maps, plus the list of all of them. The six bigger ones are in large.js and huge.js.
 import { SOLID } from './world.js';
 import { Nav } from './nav.js';
-import { ALL, Kit, LOW, finish, hex } from './kit.js';
+import { ALL, LOW, finish, hex } from './kit.js';
+import { BigKit } from './bigkit.js';
 import { foundry, railyard, villa } from './large.js';
 import { airfield, city, frostholm } from './huge.js';
 
 // ---------------------------------------------------------------- Dry Dock
 function dryDock() {
-  const k = new Kit(23, 29, 7);
+  const k = new BigKit(23, 29, 7);
   k.ground('asphalt', 0x7d8287); k.bounds('concrete', 0x8d928f, 4.2);
   const RED = 0xa8402c, BLU = 0x2c5f86, GRN = 0x3f7a5c, YEL = 0xc99a35, GRY = 0x8b9196;
   // Central warehouse, 18 x 14, with an L-shaped gantry.
@@ -57,7 +58,7 @@ function dryDock() {
 
 // ---------------------------------------------------------------- Qasr Market
 function market() {
-  const k = new Kit(25, 30, 19);
+  const k = new BigKit(25, 30, 19);
   k.ground('sand', 0xcdb088); k.bounds('plaster', 0xcaa678, 5);
   const P1 = 0xdcc09a, P2 = 0xc99f74, P3 = 0xe5d3b3, P4 = 0xb98a63, T = 0x3f7f86;
   k.patch('tile', -7, -9, 7, 9, 0xcdb99a, 0.02, 0.35);
@@ -119,7 +120,7 @@ function market() {
 
 // ---------------------------------------------------------------- Station Zero
 function station() {
-  const k = new Kit(26, 29, 41);
+  const k = new BigKit(26, 29, 41);
   k.ground('snow', 0xe6edf4); k.bounds('snow', 0xdfe8f0, 3.4, 1.6);
   const PAN = 0xb9c4c9, ORG = 0xc4562b, DK = 0x3c4850, LAB = 0xd6dcdc;
   // Central lab: 20 x 16 cross corridors, four rooms, upper lookout
@@ -185,6 +186,7 @@ export function loadMap(id) {
   const m = MAKERS[id](); m.size = MAP_LIST.find((q) => q.id === id).size;
   m.nav = new Nav(m.world, { x: m.spawns.a[0], z: m.spawns.a[1] });
   m.flags = m.flags.map(([x, z, y = 0], i) => { const n = m.nav.near(x, y, z); return { name: 'ABCDE'[i], x: n.x, y: n.y, z: n.z }; });
+  m.perches = m.nav.nodes.filter((n) => n.y > 2.4 && (Math.abs(n.x) > m.core.hw + 1 || Math.abs(n.z) > m.core.hd + 1)); // roofs and towers out in the open
   return (cache[id] = m);
 }
 export { hex };

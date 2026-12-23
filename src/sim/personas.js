@@ -19,7 +19,7 @@ export function makePersona(taken, skill, forceStyle) {
   let name; do name = pick(NAMES); while (taken.has(name) || (calm.on && /sweat|kill|mom|blaze|reaper|clap|bang/i.test(name)));
   taken.add(name);
   const talent = (R() + R() - 1) * 0.42, s = Math.max(0.05, Math.min(0.98, skill + talent));
-  const style = forceStyle || pick(STYLES), level = Math.max(1, Math.min(40, Math.round(s * 30 + (R() - 0.4) * 16))), cls = pick(['assault', 'assault', 'assault', 'engineer', 'engineer', 'engineer', 'support', 'support', 'support', 'recon']);
+  const style = forceStyle || pick(STYLES), level = Math.max(1, Math.min(40, Math.round(s * 30 + (R() - 0.4) * 16))), cls = pick(['assault', 'assault', 'assault', 'engineer', 'engineer', 'engineer', 'support', 'support', 'support', 'recon', 'recon', 'recon']);
   const guns = PRIMARIES.filter((k) => WEAPONS[k].by.includes(cls)), own = guns.filter((k) => WEAPONS[k].lvl <= level + 4);
   return {
     name, clan: pick(CLANS), style, talent, skill: s, level, cls,
@@ -34,7 +34,7 @@ const T = {
     rowdy: ['lets f***ing gooo', 'not this map again wtf', 'free kills lobby'], tactical: ['gl team, stick together', 'someone go engineer pls', 'play the objective this time'],
     salty: ['if we get the same team as last time i swear', 'laggy already great'], nice: ['good luck everyone!', 'have fun all :)'], clown: ['does anyone know how to turn off the lights', 'my cat is playing this one'],
   },
-  mode: { dom: ['cap B or we lose', 'im going B who is with me', 'PLEASE play the flags', 'who is driving', 'supports pls revive people'], tdm: ['dont feed', 'slow and steady boys', 'hold the middle'], ffa: ['no teaming', '1v1 me', 'every man for himself', 'sorry in advance everyone'] },
+  mode: { dom: ['cap B or we lose', 'im going B who is with me', 'PLEASE play the flags', 'who is driving', 'medics pls revive people'], tdm: ['dont feed', 'slow and steady boys', 'hold the middle'], ffa: ['no teaming', '1v1 me', 'every man for himself', 'sorry in advance everyone'] },
   die: {
     any: ['bruh', 'how', 'nice', 'ok', 'where was he', 'lag'], cheeky: ['i was tying my shoes', 'my controller died', 'i let you have that one', 'my screen was off'],
     rowdy: ['WTF', 'bulls***', 'how did that not hit wtf', 'im gonna lose my s***', 'get f***ed... wait no thats me'], tactical: ['one sitting {zone}', 'hes weak, one shot {zone}', 'careful {zone}'],
@@ -110,8 +110,9 @@ export const ZONES = {
 export function zoneName(map, x, z) {
   let best = 'mid', bd = 1.15;
   for (const [n, a, b, r] of ZONES[map]) { const d = Math.hypot(x - a, z - b) / r; if (d < bd) { bd = d; best = n; } }
-  return best;
+  if (best !== 'mid' || Math.hypot(x, z) < 26) return best; return Math.abs(x) > Math.abs(z) ? (x < 0 ? 'west field' : 'east field') : z < 0 ? 'north yard' : 'south yard'; // the open ground round the outside
 }
+export const OUTER = ['west field', 'east field', 'north yard', 'south yard'];
 
 export class Chatter {
   constructor(match, kind = false) { this.kind = kind; this.m = match; this.queue = []; this.next = 3; this.busy = new Map(); this.used = []; this.rowdy = 0; }

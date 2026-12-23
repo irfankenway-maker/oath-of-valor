@@ -12,9 +12,13 @@
 ## Direction since version 1.3 (asked for by the owner)
 - More like Battlefield than Call of Duty: vehicles on the medium and large maps, classes, no killstreaks.
 - Conquest (mode key `dom`) is the main mode: tickets run down for each loss and while the other side holds more flags. Team Deathmatch and Free-for-All stay.
-- Classes are in `CLASSES` (`weapons.js`): Assault (grenade launcher), Engineer (rockets, repairs), Support (supply crate, quick revive), Recon (motion sensor, marks enemies). Gadgets live in `gear.js`.
+- Classes are in `CLASSES` (`weapons.js`): Assault (grenade launcher), Engineer (rockets, repairs), Medic (key `support`: healing station, revives in half a second), Recon (motion sensor, marks enemies). Gadgets live in `gear.js`.
 - Vehicles are in `vehicles.js`: Coyote jeep, Bison troop carrier (medium maps), Mammoth tank (large maps). The view side is `src/view/garage.js`. `cmd.mz` of 1 is forwards.
 - Squads of four. After the killcam, `src/ui/deploy.js` offers a class and a place: base, a held flag, a squad mate, a vehicle seat.
+- Ammo for ordinary guns never runs out (`left` is Infinity). Only launchers, rockets and grenades are limited; stations give some back.
+- Revives (`gear.js`): 0.5 s by a medic, 1.5 s by others, for 12 s after going down. Nobody can come back elsewhere while hands are on them (`saving`, `waits`). `stepHelp` always sends the best placed teammate to the player.
+- What bots set out to do is in `roles.js`: a plan per squad (one flag, or following the player when they are in the squad) and a job per class. Assault leads and throws grenades in first, engineers look after vehicles and ambush enemy ones, medics stay behind the squad, recon watches from roofs and towers. Fighting itself is in `bot.js`.
+- The owner wants short, medium and long fights on every map. `simcheck` prints the share of kills under 18 m, 18 to 40 m and beyond.
 - Bots get their orders for vehicles, repairs and revives from `crew.js`. They leave the wheel of the nearest vehicle to the player for the first nine seconds.
 - `roads.js` lists props taken off the bigger maps so vehicles fit. The build fails if a listed prop no longer exists.
 
@@ -28,11 +32,14 @@
 | `src/pad.js`, `src/ui/padnav.js` | Controllers: one layout for every pad, rumble, and menu navigation. |
 | `src/audio.js` | All sound is synthesised. Voices use the device's own speech, or `public/voice/` where there is none. |
 | `desktop/` | The Steam Deck and Linux build: Electron around `dist`, packed as one AppImage. |
-| `tools/` | Records the voice lines. Run it again after changing a callout, a place name or an announcer line. |
+| `tools/` | Records the voice lines. Run it again after changing a callout, a place name or an announcer line; it only records what is missing. |
 | `src/main.js` | Lobby flow, frame loop, aim assist, killcam, event wiring. |
 
 ## Things to know
-- Nine maps in three sizes (`size` in `src/sim/maps.js`): `s` 12 players, `m` 16, `l` 20 (Free-for-All 8, 10, 12). `rules()` in `match.js` gives player counts and limits. The first three maps are in `maps.js`, the larger ones in `large.js` and `huge.js`, built with `bigkit.js` (houses, wagons, planes, trees).
+- Nine maps in three sizes (`size` in `src/sim/maps.js`): `s` 16 players, `m` 20, `l` 24 (Free-for-All 10, 12, 14). `rules()` in `match.js` gives player counts and limits. The first three maps are in `maps.js`, the larger ones in `large.js` and `huge.js`, built with `bigkit.js` (houses, wagons, planes, trees).
+- `outskirts.js` puts open ground, a ring road, houses and watchtowers round every map, opens the old outer wall, and moves flags out there. `map.core` is the size of the built-up middle; `map.perches` lists the high places outside it.
+- Soldiers (`soldier.js`) are built from a class and a number (`lookOf`): twelve looks per class and side. Cloth and accent colours always show the side.
+- The red dot sight (`redDot` in `guns.js`) copies a picture the owner sent: wide window, flat top, bulging sides, small red dot. Reloads end on one click at one pitch, with nothing falling.
 - A new map also needs: an entry in `ZONES` (`personas.js`), voice lines for new place names (`tools/`), a bake (`node scripts/bake.js ID`) and a picture in `public/maps/`.
 - Map choice is `profile.set.pick`: empty means the lobby votes between three random maps, an id means always that map. If a bigger map wins the vote, more people join before the start.
 - On bigger maps (`reach > 32`) players come back near the fight and bots look for enemies after four quiet seconds. Route searches are capped and limited to one new route a step, so steps stay short.

@@ -37,7 +37,7 @@ export function home(cb) {
 }
 
 let tab = 'primary';
-const ABOUT = { rocket: 'Three rockets. Two or three stop a tank. Resupply at a crate.', thumper: 'Three grenades that burst where they land. Resupply at a crate.', crate: 'Heals and gives ammo to everyone near it.', sensor: 'Throw it. It shows enemies around it on the map and over their heads.' };
+const ABOUT = { rocket: 'Three rockets. Two or three stop a tank. A medic station gives them back.', thumper: 'Three grenades that burst where they land. A medic station gives them back.', crate: 'Heals everyone near it, and teammates who go down beside it get back up. Also gives back grenades and rockets.', sensor: 'Throw it. It shows enemies around it on the map and over their heads.' };
 const gear = (c) => { const k = CLASSES[c], d = DROP[k.gadget]; return `<div class="item info"><b>${I[k.gadget]}${k.gname}</b><small>${ABOUT[k.gadget]}${d ? ` Ready again after ${d.wait} seconds.` : ''}</small></div><div class="item info"><b>${I[c]}${k.name}</b><small>${k.trait}</small></div>`; };
 export function armory(cb) {
   const s = open('armory', `<div class="left"><div class="acts"><button class="txt" data-a="back">${I.back}Back</button></div><div class="tabs cls" role="tablist">${P.classes.map((c, i) => `<button role="tab" data-c="${i}">${I[c.cls]}${c.name}</button>`).join('')}</div><div class="tabs what" role="tablist">${[['primary', 'Primary'], ['att', 'Attachments'], ['secondary', 'Sidearm'], ['perk', 'Perk'], ['gear', 'Gear']].map(([k, n]) => `<button role="tab" data-t="${k}">${n}</button>`).join('')}</div><div class="list"></div></div><div class="right"><div class="about"></div><div class="statz"></div></div>`);

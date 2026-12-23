@@ -1,6 +1,7 @@
 // The building kit every map is made with. Units are metres; x east, z south.
 import { World, SOLID, SHOT, SIGHT } from './world.js';
 import { Mesher } from './mesh.js';
+import { outskirts } from './outskirts.js';
 
 export const hex = (h) => { // sRGB hex to linear rgb
   const f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
@@ -10,8 +11,9 @@ export const ALL = SOLID | SHOT | SIGHT;
 export const LOW = SOLID | SHOT; // you can see over or through it
 
 export class Kit {
+  // hw and hd are half the size of the middle part, the one a map file draws. The open ground around it comes on top.
   constructor(hw, hd, seed = 1) {
-    this.world = new World(hw, hd); this.mesh = new Mesher(); this.lamps = []; this.signs = []; this.seed = seed; this.glows = []; this.emitters = [];
+    const [gx, gz] = hw < 30 ? [20, 24] : hw < 40 ? [26, 30] : [28, 34]; this.core = { hw, hd }; hw += gx; hd += gz; this.world = new World(hw, hd); this.mesh = new Mesher(); this.lamps = []; this.signs = []; this.seed = seed; this.glows = []; this.emitters = [];
     this.world.add(-hw - 12, -1, -hd - 12, hw + 12, 0, hd + 12, 'ground');
   }
   rnd() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
@@ -19,7 +21,7 @@ export class Kit {
 
   ground(mat, tint, ext = 12) {
     const { hw, hd } = this.world;
-    this.mesh.quad(mat, [-hw - ext, 0, hd + ext], [2 * (hw + ext), 0, 0], [0, 0, -2 * (hd + ext)], hex(tint), { seg: 1.5, uv: 0.25 });
+    const w = 2 * (hw + ext) / 3, d = 2 * (hd + ext) / 3; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) this.mesh.quad(mat, [-hw - ext + i * w, 0, hd + ext - j * d], [w, 0, 0], [0, 0, -d], hex(tint), { seg: 1.6, uv: 0.25 });
   }
   patch(mat, x0, z0, x1, z1, tint, y = 0.015, uv = 0.25) { this.mesh.quad(mat, [x0, y, z1], [x1 - x0, 0, 0], [0, 0, z0 - z1], hex(tint), { seg: 1.2, uv }); }
 
@@ -277,7 +279,7 @@ export class Kit {
   sign(x, y, z, w, h, face, text, o = {}) { this.signs.push({ x, y, z, w, h, face, text, ...o }); }
 
   bounds(mat, tint, h, th = 0.6) {
-    const { hw, hd } = this.world;
+    const { hw, hd } = this.world; this.edge = [mat, tint, h, th];
     this.box(mat, -hw - th, 0, -hd - th, hw + th, h, -hd, tint); this.box(mat, -hw - th, 0, hd, hw + th, h, hd + th, tint);
     this.box(mat, -hw - th, 0, -hd, -hw, h, hd, tint); this.box(mat, hw, 0, -hd, hw + th, h, hd, tint);
     // Invisible ceiling of the play space so nobody can leave over a wall.
@@ -287,5 +289,5 @@ export class Kit {
 
 export function finish(k, meta) {
   if (k.unused?.().length) throw new Error(`${meta.id}: nothing to leave out at ${k.unused()}`);
-  return { ...meta, world: k.world, mesh: k.mesh, lamps: k.lamps, glows: k.glows, signs: k.signs, emitters: k.emitters };
+  return { ...outskirts(k, meta), core: k.core, world: k.world, mesh: k.mesh, lamps: k.lamps, glows: k.glows, signs: k.signs, emitters: k.emitters };
 }

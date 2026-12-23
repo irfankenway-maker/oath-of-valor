@@ -9,16 +9,16 @@ const R = Math.random, D2R = Math.PI / 180;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 export const MODES = {
-  dom: { name: 'Conquest', short: 'CQ', size: 12, limit: 100, time: 300, blurb: 'Take the flags. Hold more than they do and their tickets run out.' },
-  tdm: { name: 'Team Deathmatch', short: 'TDM', size: 12, limit: 75, time: 300, blurb: 'Two teams. First to the kill limit.' },
-  ffa: { name: 'Free-for-All', short: 'FFA', size: 8, limit: 30, time: 300, blurb: 'Everyone for themselves. First to 30.' },
+  dom: { name: 'Conquest', short: 'CQ', size: 16, limit: 100, time: 300, blurb: 'Take the flags. Hold more than they do and their tickets run out.' },
+  tdm: { name: 'Team Deathmatch', short: 'TDM', size: 16, limit: 75, time: 300, blurb: 'Two teams. First to the kill limit.' },
+  ffa: { name: 'Free-for-All', short: 'FFA', size: 10, limit: 30, time: 300, blurb: 'Everyone for themselves. First to 30.' },
 };
 // Bigger maps take more players, and longer kill limits to match.
-const COUNT = { s: [12, 8], m: [16, 10], l: [20, 12] }, WORD = { 12: 'Six against six', 16: 'Eight against eight', 20: 'Ten against ten', 8: 'Eight players', 10: 'Ten players' };
+const COUNT = { s: [16, 10], m: [20, 12], l: [24, 14] }, WORD = { 16: 'Eight against eight', 20: 'Ten against ten', 24: 'Twelve against twelve', 10: 'Ten players', 12: 'Twelve players', 14: 'Fourteen players' };
 export const playersOn = (mode, size = 's') => COUNT[size][mode === 'ffa' ? 1 : 0];
 export function rules(mode, size = 's') {
   const c = { ...MODES[mode] }, n = c.size = playersOn(mode, size); if (mode === 'tdm') c.limit = { s: 75, m: 85, l: 100 }[size]; if (mode === 'dom') c.limit = { s: 130, m: 150, l: 170 }[size];
-  c.blurb = mode === 'tdm' ? `${WORD[n]}. First team to ${c.limit} kills.` : mode === 'dom' ? `${WORD[n]}. Take flags, drain ${c.limit} tickets.` : `${mode === 'ffa' && n === 12 ? 'Twelve players' : WORD[n]}, no friends. First to ${c.limit}.`; return c;
+  c.blurb = mode === 'tdm' ? `${WORD[n]}. First team to ${c.limit} kills.` : mode === 'dom' ? `${WORD[n]}. Take flags, drain ${c.limit} tickets.` : `${WORD[n]}, no friends. First to ${c.limit}.`; return c;
 }
 export const TEAMS = [{ name: 'Kestrel', color: '#58b4ea' }, { name: 'Jackal', color: '#ef5a3c' }];
 
@@ -61,7 +61,9 @@ export class Match {
   }
 
   // Squads of four or five inside each team. The player's squad gets a green name and is a place to come back to.
-  teams() { if (this.mode === 'ffa') return; for (const t of [0, 1]) { const l = this.ents.filter((e) => e.team === t), n = Math.max(1, Math.round(l.length / 4)); l.sort((a, b) => b.isPlayer - a.isPlayer); l.forEach((e, i) => { e.squad = Math.floor(i * n / l.length); }); } }
+  teams() { if (this.mode === 'ffa') return; for (const t of [0, 1]) { const l = this.ents.filter((e) => e.team === t), n = Math.max(1, Math.round(l.length / 4)); l.sort((a, b) => b.isPlayer - a.isPlayer); l.forEach((e, i) => { e.squad = Math.floor(i * n / l.length); });
+    // Every squad gets a medic, and an engineer where there are vehicles.
+    for (let s = 0; s < n; s++) { const q = l.filter((e) => e.squad === s), of = (c) => q.filter((e) => (e.load?.cls || classOf(e.load?.primary)) === c); for (const c of this.vehicles.length ? ['support', 'engineer'] : ['support']) { if (of(c).length || q.length < 3) continue; const spare = ['assault', 'recon', 'engineer', 'support'].map(of).sort((a, b) => b.length - a.length)[0].find((e) => e.bot); if (spare) Object.assign(spare.load, { cls: c, primary: CLASSES[c].gun, pAtt: R() < 0.6 ? ['reddot'] : [] }); } } } }
   // Places the player can choose to come back at.
   spawnsFor(e) {
     const o = [{ k: 'auto', name: this.mode === 'ffa' ? 'Anywhere safe' : 'With the team' }]; if (this.mode === 'ffa') return o;
@@ -96,8 +98,8 @@ export class Match {
       const big = this.reach > 32; for (let k = 0; k < (big ? 80 : 46); k++) {
         const q = nav.random(); if (q.y > 0.1 || q.links.length < 7 || this.vehicles.some((v) => this.gap(v, q.x, q.z) < 0.6)) continue;
         let s = R() * 5, near = 1e9;
-        for (const f of foes) { const d = Math.hypot(f.x - q.x, f.z - q.z); near = Math.min(near, d); if (d < 40 && (k % 2 === 0 || d < 24)) if (this.world.clear(f.x, f.y + f.eye, f.z, q.x, 1.4, q.z)) s -= 32; }
-        s += Math.min(near, 26) * 1.7 - (near < 11 ? 40 : 0); if (big && foes.length) s -= Math.max(0, near - 28) * 1.3; // big maps: come back near the fight, not a long walk from it
+        for (const f of foes) { const d = Math.hypot(f.x - q.x, f.z - q.z); near = Math.min(near, d); if (d < 60 && (k % 2 === 0 || d < 24)) if (this.world.clear(f.x, f.y + f.eye, f.z, q.x, 1.4, q.z)) s -= 32; }
+        s += Math.min(near, big ? 38 : 26) * 1.7 - (near < 11 ? 40 : 0); if (big && foes.length) s -= Math.max(0, near - 44) * 1.3; // big maps: come back near the fight, not a long walk from it
         s += Math.min(6, Math.hypot(q.x, q.z) * 0.2);
         if (mates.length) s -= Math.min(...mates.map((o) => Math.hypot(o.x - q.x, o.z - q.z))) * 0.35;
         if (this.mode === 'dom') for (const f of this.flags) if (f.owner >= 0) { const d = Math.hypot(f.x - q.x, f.z - q.z); if (d < 13) s += f.owner === e.team ? 7 : -16; }
@@ -111,6 +113,9 @@ export class Match {
     let look = 0; if (!first) { let b = -1e9; for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283, h = this.world.ray(e.x, e.y + 1.5, e.z, -Math.sin(a), 0, -Math.cos(a), 30), d = (h ? h.t : 30) - Math.abs(wrap(a - Math.atan2(e.x, e.z))) * 3; if (d > b) { b = d; look = a; } } e.yaw = look; } else e.yaw = Math.atan2(e.x, e.z);
     e.bot?.reset(); if (ride) this.enter(e, ride); if (!first) this.emit({ t: 'spawn', e });
   }
+
+  // Extra cost for routes past places where a teammate went down in the last seconds, so people find another way round.
+  danger(team) { const l = (this.fell ||= []).filter((q) => q.team === team && this.time - q.at < 12).slice(-3); return l.length ? (n) => { let c = 0; for (const q of l) { const x = n.x - q.x, z = n.z - q.z; if (x * x + z * z < 64) c += 0.8; } return c; } : null; }
 
   callout(e, kind, o) { // short radio lines from teammates near the human
     const p = this.player; if (!p || e.isPlayer || !this.friends(e, p) || this.mode === 'ffa' || this.time < this.calloutT) return;
@@ -130,8 +135,9 @@ export class Match {
     this.chat.step();
     if (this.state === 'over') { for (const e of this.ents) if (e.alive) { e.cmd.mx = e.cmd.mz = 0; e.cmd.fire = false; } return; }
     if (this.state === 'live') { const c = this.clock; this.clock -= dt; if (c > 60 && this.clock <= 60) this.emit({ t: 'last' }); if (this.clock <= 0) { this.clock = 0; this.end(); return; } }
+    this.stepHelp();
     for (const e of this.ents) {
-      if (!e.alive) { if (this.state === 'live' && (e.respawn -= dt) <= 0 && (!e.isPlayer || e.ready)) this.spawn(e); continue; }
+      if (!e.alive) { if (this.state === 'live' && (e.respawn -= dt) <= 0 && (!e.isPlayer || e.ready) && !this.waits(e)) this.spawn(e); continue; }
       e.bot?.step(dt); if (e.cmd.swap >= 0 && e.veh) { if (this.state === 'live') this.swapSeat(e); e.cmd.swap = -1; }
       this.use(e, dt); if (e.veh && !e.veh.D.seats[e.seat].own) this.ride(e, dt); else { if (e.veh) this.sit(e); this.move(e, dt); if (this.state === 'live') this.act(e, dt); }
       if (this.state === 'over') return;
@@ -142,6 +148,9 @@ export class Match {
     if (this.intel.length > 40) this.intel.splice(0, 20); this.sounds = this.sounds.filter((s) => this.time - s.at < 0.4);
     if ((this.leadT += dt) > 45 && this.mode !== 'ffa') { this.leadT = 0; const d = this.score[0] - this.score[1], t = d > 0 ? 0 : 1; if (Math.abs(d) > this.cfg.limit * 0.12) this.emit({ t: 'lead', team: t, up: R() < 0.5 }); }
   }
+
+  // Nobody comes back somewhere else while hands are on them. A bot also stays down while the player stands close enough to help.
+  waits(e) { const p = this.player; return this.mode !== 'ffa' && (this.saving(e) || (e.bot && p?.alive && !p.veh && p.team === e.team && this.canRevive(e) && Math.hypot(p.x - e.x, p.z - e.z) < 7 && Math.abs(p.y - e.y) < 2)); }
 
   // With `raise` on, fire brings the sights up first and the shot leaves once they are there. A quick tap still gets its shot,
   // and the sights stay up for a moment so the next tap is instant.
@@ -184,7 +193,7 @@ export class Match {
   act(e, dt) {
     const c = e.cmd, w = e.w[e.cur];
     if (c.fire) e.shield = 0; this.heal(e, dt); e.gadT = Math.max(0, e.gadT - dt); if (c.gad) { c.gad = false; this.gadget(e); } this.stepMarks(e); if (e.doing) { e.ads = Math.max(0, e.ads - dt * 5); e.held = true; return; }
-    if (this.boost && e.isPlayer) { for (const g of e.w) if (g) g.left = g.reserve; e.nades = Math.max(e.nades, 1); e.gadT = Math.min(e.gadT, 3); }
+    if (this.boost && e.isPlayer) { if (e.w[2]) e.w[2].left = e.w[2].reserve; e.nades = Math.max(e.nades, 1); e.gadT = Math.min(e.gadT, 3); }
     e.cd -= dt; e.meleeT -= dt; e.bloom = Math.max(0, e.bloom - dt * 7);
     if (e.swapT > 0) e.swapT -= dt;
     const aim = e.aimIn && !e.sprinting && e.reloadT <= 0 && e.swapT <= 0 && e.meleeT <= 0;
@@ -218,7 +227,7 @@ export class Match {
     for (let i = 0; i < n; i++) {
       const a = R() * 6.283, r = Math.sqrt(R()) * spread, yaw = e.yaw + e.ry + Math.cos(a) * r, pit = clamp(e.pitch + e.rp + Math.sin(a) * r, -1.5, 1.5);
       const dx = -Math.sin(yaw) * Math.cos(pit), dy = Math.sin(pit), dz = -Math.cos(yaw) * Math.cos(pit);
-      const h = this.trace(e, ox, oy, oz, dx, dy, dz, 120); ends.push(h);
+      const h = this.trace(e, ox, oy, oz, dx, dy, dz, 220); ends.push(h);
       if (h.ent) { any = true; const f = clamp((h.t - w.range[0]) / (w.range[1] - w.range[0]), 0, 1), dmg = (w.dmg[0] + (w.dmg[1] - w.dmg[0]) * f) * (h.part === 'head' ? w.head : h.part === 'legs' ? 0.9 : 1), q = hits.get(h.ent) || { d: 0, head: false }; q.d += dmg; q.head ||= h.part === 'head'; hits.set(h.ent, q); } else if (h.veh && h.veh.D.armor) this.hurtVehicle(h.veh, e, w.dmg[1] * h.veh.D.armor, w.id);
     }
     if (any) e.hits++;
@@ -262,7 +271,8 @@ export class Match {
   }
 
   kill(v, a, w, head) {
-    if (v.veh) { const q = v.veh, i = v.seat; v.y = q.y; this.leave(v, true); if (q.seats[i] === v) q.seats[i] = null; } v.doing = null; v.helper = null;
+    if (v.veh) { const q = v.veh, i = v.seat; v.y = q.y; this.leave(v, true); if (q.seats[i] === v) q.seats[i] = null; } v.doing = null; v.helper = null; v.savedAt = -9;
+    (this.fell ||= []).push({ x: v.x, z: v.z, team: v.team, at: this.time }); if (this.fell.length > 24) this.fell.shift();
     v.alive = false; v.hp = 0; v.deaths++; v.gone = false; v.respawn = v.isPlayer ? 3.6 : 4 + R() * 2; for (const o of this.ents) if (v.bot && o.alive && o.bot && o.cls === 'support' && o.team === v.team && this.mode !== 'ffa' && !o.veh && Math.hypot(o.x - v.x, o.z - v.z) < 16) { v.respawn = Math.max(v.respawn, 6.5); break; } v.ready = !v.isPlayer; v.deadAt = this.time; v.burst = 0;
     const shut = v.streak; v.streak = 0; const medals = []; if (this.mode === 'dom') this.score[v.team]--;
     for (const [id, d] of v.damage) { const o = this.ents[id]; if (o !== a && o !== v && d > 25 && (!a || this.friends(o, a) || true)) { o.assists++; o.score += 25; this.emit({ t: 'xp', e: o, n: 25, label: 'Assist' }); } }
@@ -272,11 +282,11 @@ export class Match {
       if (this.time - a.multiT < 4) a.multi++; else a.multi = 1; a.multiT = this.time;
       if (!this.firstBlood) { this.firstBlood = true; medals.push(['First blood', 75]); }
       if (a.multi > 1) medals.push([['', '', 'Double kill', 'Triple kill', 'Fury kill', 'Frenzy kill'][Math.min(5, a.multi)] || 'Frenzy kill', 25 * a.multi]);
-      if (head) medals.push(['Headshot', 25]); if (w === 'knife') medals.push(['Up close', 25]); if (w === 'ram') medals.push(['Road kill', 25]); if (d > 32 && WEAPONS[w]) medals.push(['Longshot', 30]);
+      if (head) medals.push(['Headshot', 25]); if (w === 'knife') medals.push(['Up close', 25]); if (w === 'ram') medals.push(['Road kill', 25]); if (d > 45 && WEAPONS[w]) medals.push(['Longshot', 30]);
       if (a.lastKiller === v.id) { medals.push(['Payback', 25]); a.lastKiller = null; } if (shut >= 4) medals.push(['Shutdown', 50]); if (a.hp < 22 && a.alive) medals.push(['Close call', 25]);
       if (this.mode === 'dom' && this.flags.some((f) => Math.hypot(f.x - v.x, f.z - v.z) < this.wide + 3)) medals.push(['Flag fight', 25]);
       v.lastKiller = a.id; v.killedBy[a.id] = (v.killedBy[a.id] || 0) + 1; for (const m of medals) a.score += m[1];
-      if (a.perk === 'scav') { a.nades = 1; const g = a.w[a.cur]; g.left = Math.min(g.reserve, g.left + Math.ceil(g.mag / 2)); }
+      if (a.perk === 'scav') { a.nades = Math.max(a.nades, 1); const g = a.w[2]; if (g) g.left = Math.min(g.reserve, g.left + 1); }
       if (a.cls === 'assault') a.hurtAt = -9; const sp = v.markBy[this.side(a)]; if (sp && sp !== a && v.marks[this.side(a)] > this.time - 1) this.give(sp, 25, 'Marked kill'); const dr = a.veh?.seats[0]; if (dr && dr !== a) this.give(dr, 25, 'Driver assist');
       if (this.mode === 'tdm') this.score[a.team]++;
     }

@@ -15,5 +15,5 @@ for (const mode of modes.length ? modes : ['dom', 'tdm', 'ffa']) for (const { id
   }
   const road = m.vehicles.map((v) => `${v.type} ${v.gone | 0}m`).join(', ');
   const ks = m.ents.map((e) => `${e.kills}/${e.deaths}`).join(' '), acc = m.ents.reduce((s, e) => s + e.hits, 0) / m.ents.reduce((s, e) => s + e.shots, 0), med = (a) => a.sort((x, y) => x - y)[a.length >> 1]?.toFixed(1);
-  console.log(mode, id, 'len', m.time | 0, 'score', m.score.join('-'), 'kills', dist.length, 'acc', acc.toFixed(2), 'dist', med(dist), 'life', med(life), 'chat', chat, 'ms/step', ((performance.now() - t0) / m.tick).toFixed(3), 'worst', worst.toFixed(1), JSON.stringify(did), '\n   ', ks, JSON.stringify(by), road);
+  console.log(mode, id, 'len', m.time | 0, 'score', m.score.join('-'), 'kills', dist.length, 'acc', acc.toFixed(2), 'dist', med(dist), 'short/mid/long', [(d) => d < 18, (d) => d >= 18 && d < 40, (d) => d >= 40].map((f) => Math.round(dist.filter(f).length / dist.length * 100)).join('/'), 'life', med(life), 'chat', chat, 'ms/step', ((performance.now() - t0) / m.tick).toFixed(3), 'worst', worst.toFixed(1), JSON.stringify(did), '\n   ', ks, JSON.stringify(by), road);
 }

@@ -26,11 +26,11 @@ function draw() {
 let busy = 0, held; const limit = () => (busy ? 14 : 4.5);
 function choose(i) { if (i === P.cls || !P.classes[i]) return; P.cls = i; save(); busy = 1; ui('tap'); const p = m.player, l = loadout(), c = { ...l, pAtt: [...l.pAtt], sAtt: [...l.sAtt] }; if (small && m.state === 'count') { p.load = c; m.arm(p); p.nades = p.cls === 'assault' ? 2 : 1; } else p.next = c; kit(); }
 function place(k) { const o = m.spawnsFor(m.player).find((q) => id(q) === k && !q.no); if (!o) return; const again = id(o) === id(want); want = o; busy = 1; ui('tap'); draw(); if (again) finish(); }
-function finish() { m.player.at = { k: want.k, id: want.id }; ui('go'); go(); }
+function finish() { if (m.saving(m.player)) return; m.player.at = { k: want.k, id: want.id }; ui('go'); go(); }
 el.addEventListener('pointerdown', (e) => e.stopPropagation()); el.onclick = (e) => { const b = e.target.closest('button'); if (!b || !m) return; if (b.dataset.c) choose(+b.dataset.c); else if (b.dataset.p) place(b.dataset.p); else finish(); };
 // keys: which keys went down this frame. Returns nothing; calls done() when it is time.
 export function step(dt, keys, hold) {
   if (!deploy.on) return; if (!t) { busy = 0; held = undefined; } t += dt; const H = pad.hit, o = small ? [] : m.spawnsFor(m.player).filter((q) => !q.no), move = (d) => { const i = o.findIndex((q) => id(q) === id(want)); want = o[(i + d + o.length) % o.length]; busy = 1; ui('move'); draw(); };
   for (let i = 0; i < 4; i++) if (keys(`Digit${i + 1}`)) choose(i); if (H[B.LB]) choose((P.cls + 3) % 4); if (H[B.RB]) choose((P.cls + 1) % 4); if (small) return; if (H[B.LEFT] || keys('ArrowLeft') || keys('KeyA')) move(-1); if (H[B.RIGHT] || keys('ArrowRight') || keys('KeyD')) move(1);
-  draw(); if (hold) t = Math.min(t, 1); if (held !== hold) { held = hold; if (hold) el.querySelector('.kitline').textContent = `${hold} is reviving you. Wait, or deploy now.`; else kit(); } if (H[B.A] || keys('Space') || keys('Enter') || t > limit()) finish();
+  draw(); if (hold) t = Math.min(t, 1); const say = hold && (hold.here ? `${hold.name} is reviving you.` : `${hold.name} is coming to revive you, ${hold.far} m away. Wait, or deploy now.`); if (held !== say) { held = say; if (say) el.querySelector('.kitline').textContent = say; else kit(); } el.querySelector('.go').disabled = !!hold?.here; if (hold?.here) return; if (H[B.A] || keys('Space') || keys('Enter') || t > limit()) finish();
 }

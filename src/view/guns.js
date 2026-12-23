@@ -9,6 +9,17 @@ const B = (w, h, d, x, y, z, c, rx = 0, rz = 0) => { const g = bev(w, h, d); if 
 const C = (r, l, x, y, z, c, s = 8, r2 = r) => paint(new THREE.CylinderGeometry(r, r2, l, s).rotateX(Math.PI / 2).translate(x, y, z), c);
 const K = 0x3c4254, K2 = 0x545d72, K3 = 0x2a2e3d, TAN = 0xb98f5e, OD = 0x5d6b4a, ORG = 0xf07a35, STEEL = 0x8b93a6, WOOD = 0x9a5a34;
 
+// Red dot sight: a wide open window with a flat top and round sides, thin all round, on a low angular housing.
+// Flat along the top and bottom, sides that bulge out, with a clear corner where they meet.
+const windowShape = (w, h, flat) => { const s = [], arc = (sgn) => { for (let i = 0; i <= 10; i++) { const v = -1 + i / 5; s.push([sgn * (flat + (w - flat) * (1 - v * v)), sgn * v * h]); } }; arc(1); arc(-1); return s.map(([x, y]) => new THREE.Vector2(x, y)); };
+function redDot(y, at, z) {
+  const ring = (w, h, f, t, d, zz, c) => { const s = new THREE.Shape(windowShape(w, h, f)); s.holes.push(new THREE.Path(windowShape(w - t, h - t, f - t * 0.25).reverse())); return paint(new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }).translate(0, at, zz - d / 2), c); }, poly = (l, d, zz, c) => paint(new THREE.ExtrudeGeometry(new THREE.Shape(l.map((p) => new THREE.Vector2(...p))), { depth: d, bevelEnabled: false }).translate(0, 0, zz), c);
+  const top = at - 0.0275, o = [ring(0.04, 0.0285, 0.0262, 0.0048, 0.011, z, 0x4a4032), ring(0.0354, 0.0239, 0.0252, 0.0007, 0.012, z, 0x3f7690)];
+  // Neck with a ribbed wheel, then the housing: narrow on top, sloping out to its full width.
+  o.push(poly([[-0.0235, y], [0.0235, y], [0.0235, top], [-0.0235, top]], 0.03, z - 0.012, K3)); for (let i = -5; i <= 5; i++) o.push(B(0.0022, 0.0034, 0.004, i * 0.0042, top - 0.0012, z + 0.0195, 0x6a6458));
+  o.push(poly([[-0.0325, y], [0.0325, y], [0.0325, y + 0.009], [0.021, top - 0.0045], [-0.021, top - 0.0045], [-0.0325, y + 0.009]], 0.03, z + 0.02, 0x3d352c), B(0.066, 0.0014, 0.0012, 0, y + 0.0082, z + 0.0502, 0x211c18), B(0.0042, 0.0032, 0.002, 0, y + 0.0128, z + 0.0502, 0xe8c07a), B(0.01, 0.011, 0.02, 0.0365, y + 0.003, z + 0.034, K3)); return o;
+}
+
 function rail(z0, z1, y, c = K3) { const o = [B(0.03, 0.012, z1 - z0, 0, y, (z0 + z1) / 2, c)]; for (let z = z0 + 0.02; z < z1; z += 0.035) o.push(B(0.034, 0.01, 0.014, 0, y + 0.009, z, c)); return o; }
 const irons = (y, zf, zr, h = 0.05) => [B(0.005, h, 0.008, 0, y + h / 2 - 0.003, zf, K3), B(0.026, 0.01, 0.014, 0, y + 0.005, zf, K3), B(0.012, h - 0.013, 0.012, 0, y + (h - 0.013) / 2, zr, K3), paint(new THREE.TorusGeometry(0.0125, 0.0021, 5, 16).translate(0, y + h, zr), K2), paint(new THREE.SphereGeometry(0.0042, 6, 5).translate(0, y + h - 0.001, zf + 0.004), 0xffc24a)];
 const grip = (c, z = 0.01) => B(0.036, 0.12, 0.05, 0, -0.095, z + 0.02, c, -0.3);
@@ -38,7 +49,7 @@ export function gunParts(id, att = []) {
   const key = id + att.join(); if (cache[key]) return cache[key];
   const g = G[id](), body = [...g.body]; let sight = g.ry + (g.small ? 0.018 : 0.05), optic = null, len = g.len;
   if (id === 'longbow') { sight = 0.088; optic = 'scope'; } else if (g.tube && !att.includes('reddot') && !att.includes('acog')) { sight = 0.088; optic = 'tube'; } else if (att.includes('reddot') || id === 'vector') {
-    const y = g.ry; optic = 'dot'; sight = y + 0.042; body.push(B(0.036, 0.014, 0.05, 0, y + 0.006, g.oz, K3), B(0.006, 0.052, 0.034, -0.0225, y + 0.038, g.oz, K3), B(0.006, 0.052, 0.034, 0.0225, y + 0.038, g.oz, K3), B(0.05, 0.006, 0.036, 0, y + 0.066, g.oz, K3));
+    const y = g.ry; optic = 'dot'; sight = y + 0.05; body.push(...redDot(y, sight, g.oz));
   } else if (att.includes('acog')) { const y = g.ry; optic = 'tube'; sight = y + 0.042; body.push(C(0.021, 0.09, 0, y + 0.042, g.oz - 0.02, K3, 10), C(0.027, 0.03, 0, y + 0.042, g.oz - 0.07, K3, 10), B(0.022, 0.02, 0.06, 0, y + 0.012, g.oz - 0.02, K), B(0.012, 0.01, 0.05, 0, y + 0.066, g.oz - 0.02, ORG)); } else body.push(...irons(g.ry, -g.len * (g.small ? 0.8 : 0.72), g.small ? 0.03 : 0.05, sight - g.ry));
   if (att.includes('suppressor')) { body.push(C(g.small ? 0.015 : 0.021, 0.17, 0, g.small ? 0.014 : 0.008, -len - 0.07, K3, 8)); len += 0.15; }
   if (att.includes('brake')) body.push(C(0.023, 0.06, 0, 0.007, -len - 0.02, STEEL, 6));

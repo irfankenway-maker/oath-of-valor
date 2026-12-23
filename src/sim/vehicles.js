@@ -24,7 +24,7 @@ export const SHELLS = {
   rocket: { v: 58, grav: 1.5, r: 3.8, dmg: 125, veh: 430, life: 2.4 }, thumper: { v: 34, grav: 12, r: 4.3, dmg: 118, veh: 140, life: 4 },
   cannon: { v: 105, grav: 2.5, r: 4.6, dmg: 160, veh: 340, life: 2 }, auto: { v: 120, grav: 2, r: 1.7, dmg: 48, veh: 27, life: 1.4 },
 };
-const LINEUP = { s: [], m: ['jeep', 'apc'], l: ['jeep', 'jeep', 'tank'] };
+const LINEUP = { s: [], m: ['jeep', 'jeep', 'apc'], l: ['jeep', 'jeep', 'apc', 'tank'] };
 
 // A coarse grid of where a vehicle's middle can go, with room on every side.
 export class DriveNav {

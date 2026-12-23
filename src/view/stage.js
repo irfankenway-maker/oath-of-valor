@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U, applyEnv, makeSky, patch } from './env.js';
 import { buildWorld } from './worldview.js';
 import { FX } from './fx.js';
-import { F, Soldier } from './soldier.js';
+import { F, Soldier, lookOf } from './soldier.js';
 import { Loose, Rig, V as VR } from './garage.js';
 import { ViewModel } from './viewmodel.js';
 import { gunParts, gunWorld, paint } from './guns.js';
@@ -34,16 +34,17 @@ export class Stage {
 
   async setMap(id) {
     if (this.map?.id === id) return this.map; const map = loadMap(id), g = await buildWorld(map); if (this.world) { this.world.removeFromParent(); this.world.userData.dispose(); } this.world = g; this.scene.add(g); this.map = map; applyEnv(map); this.vm.light(map); this.r.toneMappingExposure = map.exposure || 1;
-    const S = this.sun, { hw, hd } = map.world, d = U.uSun.value; S.color.set(map.sun.color); S.intensity = map.sun.power * Math.PI; S.position.copy(d).multiplyScalar(140); S.target.position.set(0, 0, 0);
+    const S = this.sun, { hw, hd } = map.world, d = U.uSun.value; S.color.set(map.sun.color); S.intensity = map.sun.power * Math.PI; S.position.copy(d).multiplyScalar(220); S.target.position.set(0, 0, 0);
     // Fit the shadow map to this map as the sun sees it, so bigger maps lose as little sharpness as possible.
-    const look = new THREE.Matrix4().lookAt(d, S.target.position, new THREE.Vector3(0, 1, 0)).invert(), bb = new THREE.Box3(); for (const x of [-hw - 1, hw + 1]) for (const y of [0, map.size === 's' ? 9 : 14]) for (const z of [-hd - 1, hd + 1]) bb.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(look));
-    Object.assign(S.shadow.camera, { left: bb.min.x, right: bb.max.x, top: bb.max.y, bottom: bb.min.y, near: 140 - bb.max.z - 6, far: 140 - bb.min.z + 2 }); S.shadow.camera.updateProjectionMatrix();
+    const px = map.size === 's' || this.q === 'low' ? 2048 : 3072; if (S.shadow.mapSize.x !== px) { S.shadow.mapSize.set(px, px); S.shadow.map?.dispose(); S.shadow.map = null; }
+    const look = new THREE.Matrix4().lookAt(d, S.target.position, new THREE.Vector3(0, 1, 0)).invert(), bb = new THREE.Box3(); for (const x of [-hw - 1, hw + 1]) for (const y of [0, 14]) for (const z of [-hd - 1, hd + 1]) bb.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(look));
+    Object.assign(S.shadow.camera, { left: bb.min.x, right: bb.max.x, top: bb.max.y, bottom: bb.min.y, near: 220 - bb.max.z - 6, far: 220 - bb.min.z + 2 }); S.shadow.camera.updateProjectionMatrix();
     this.hemi.color.set(map.ambient.sky); this.hemi.groundColor.set(map.ambient.ground); this.hemi.intensity = map.ambient.power * Math.PI * 1.15; this.fx.clear(); this.scene.updateMatrixWorld(true); this.r.shadowMap.needsUpdate = true; return map;
   }
   clearMen() { for (const m of this.men) m.dispose(); this.men = []; for (const f of this.flags) { f.g.removeFromParent(); f.g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); } this.flags = []; for (const g of this.rigs) g.dispose(); this.rigs = []; this.loose.hide(); for (const n of this.nades) n.visible = false; }
   setMatch(m) {
-    this.clearMen(); const p = m.player;
-    this.men = m.ents.map((e) => { const us = p && m.friends(p, e); return new Soldier(this.scene, us ? 'kestrel' : 'jackal', e.id % 3, us ? 0x1c4058 : 0xb03a18); });
+    this.clearMen(); const p = m.player, start = (Math.random() * 12) | 0;
+    this.men = m.ents.map((e) => { const us = p && m.friends(p, e); return new Soldier(this.scene, us ? 'kestrel' : 'jackal', lookOf(e.cls, (e.id >> 1) + start), us ? 0x1c4058 : 0xb03a18); });
     this.rigs = m.vehicles.map((v) => { const us = m.mode !== 'ffa' && p && v.side === p.team, g = new Rig(this.scene, v, us ? 'kestrel' : 'jackal', us ? 0x1c4058 : 0x7a2a14); g.dust = m.map.snow ? 0xeef4ff : m.map.wet ? 0x8a8ea0 : 0xc2ab90; return g; });
     if (m.mode === 'dom') this.flags = m.flags.map((f) => { const g = new THREE.Group(); g.position.set(f.x, f.y, f.z); const pole = new THREE.Mesh(mergeGeometries([paint(new THREE.CylinderGeometry(0.035, 0.045, 3.7, 6).translate(0, 1.85, 0), 0xe8dcc8), paint(new THREE.CylinderGeometry(0.42, 0.55, 0.14, 8).translate(0, 0.07, 0), 0x3a3850)]), metal()); pole.castShadow = true; const cg = new THREE.PlaneGeometry(1.5, 0.95, 9, 3).translate(0.78, 3.1, 0), cloth = new THREE.Mesh(cg, patch(new THREE.MeshLambertMaterial({ color: 0xfff1dc, side: THREE.DoubleSide, flatShading: true, emissive: 0x222026 }))); cloth.castShadow = true; const ring = new THREE.Mesh(new THREE.RingGeometry(m.wide - 0.15, m.wide, 44).rotateX(-Math.PI / 2).translate(0, 0.05, 0), new THREE.MeshBasicMaterial({ color: 0xfff1dc, transparent: true, opacity: 0.8, depthWrite: false })); g.add(pole, cloth, ring); this.scene.add(g); return { g, cloth, ring, base: cg.attributes.position.array.slice(), y: 1 }; });
     this.vm.setKit('kestrel');
@@ -52,7 +53,7 @@ export class Stage {
   // Poses everyone from interpolated state. skip: the soldier whose eyes we look through.
   poseMen(m, state, t, dt, skip = -1) {
     const n = F.N, base = this.men.length; this.rigs.forEach((g, i) => g.pose(state.subarray((base + i) * n, (base + i + 1) * n), t, dt, this.fx, this.cam)); for (let i = 0; i < this.men.length; i++) {
-      const M = this.men[i], a = state.subarray(i * n, i * n + n); if (i === skip) { M.root.visible = false; continue; } const w = m.ents[i].w[a[F.cur]] || m.ents[i].w[0]; M.setGun(w.id, w.att); let seat = null; if (a[F.veh] && a[F.alive]) { const v = m.vehicles[a[F.veh] - 1], S = v.D.seats[a[F.seat]], b = state.subarray((base + v.id) * n, (base + v.id + 1) * n); if (!S.open) { M.root.visible = false; continue; } seat = { yaw: S.gun ? b[VR.gy] : b[VR.yaw], pitch: b[VR.gp], own: S.own, stand: !!S.gun }; } M.pose(a, t, seat); if (!M.root.visible) continue;
+      const M = this.men[i], a = state.subarray(i * n, i * n + n); if (i === skip) { M.root.visible = false; continue; } const w = m.ents[i].w[a[F.cur]] || m.ents[i].w[0]; M.setGun(w.id, w.att); M.dress(m.ents[i].cls); let seat = null; if (a[F.veh] && a[F.alive]) { const v = m.vehicles[a[F.veh] - 1], S = v.D.seats[a[F.seat]], b = state.subarray((base + v.id) * n, (base + v.id + 1) * n); if (!S.open) { M.root.visible = false; continue; } seat = { yaw: S.gun ? b[VR.gy] : b[VR.yaw], pitch: b[VR.gp], own: S.own, stand: !!S.gun }; } M.pose(a, t, seat); if (!M.root.visible) continue;
       if ((this.frame + i) % 9 === 0) M.sky = this.map.world.ray(a[0], a[1] + 1.9, a[2], 0, 1, 0, 12, SHOT) ? 0.62 : 1; M.u.uShade.value = lerp(M.u.uShade.value, M.sky ?? 1, Math.min(1, dt * 6)); M.u.uFlash.value = Math.max(0, M.u.uFlash.value - dt * 6);
     }
   }
@@ -69,7 +70,7 @@ export class Stage {
       for (let k = 0; k < 12; k++) { const a = k / 12 * 6.283, dx = Math.sin(a), dz = Math.cos(a), f = w.ray(n.x, 1.4, n.z, dx, 0, dz, 6, SHOT); if (f) continue; let s = 0; for (const o of [-0.5, -0.25, 0, 0.2]) { const h = w.ray(n.x, 1.6, n.z, -Math.sin(a + o), 0.02, -Math.cos(a + o), 40, SHOT), t = h ? h.t : 40; s += t < 4 ? -20 : Math.min(t, 24); } s += ((dx * d[0] + dz * d[2]) / L > -0.2 ? 8 : 0) + ((dx * d[0] + dz * d[2]) / L > 0.85 ? -8 : 0); if (s > bs) { bs = s; best = { x: n.x, z: n.z, a }; } } }
     return (map.view = best || { x: 0, z: 0, a: 0 });
   }
-  setMenu(kit = 'kestrel') { this.clearMen(); this.men = [new Soldier(this.scene, kit, 0, 0x4a4038)]; this.pose = new Float32Array(F.N); this.pose[F.alive] = 1; this.pose[F.shot] = 9; this.menuK = 0; }
+  setMenu(kit = 'kestrel', cls = 'assault') { this.clearMen(); this.men = [new Soldier(this.scene, kit, lookOf(cls, 0), 0x4a4038)]; this.pose = new Float32Array(F.N); this.pose[F.alive] = 1; this.pose[F.shot] = 9; this.menuK = 0; }
   menuGun(id, att) { if (!this.men[0]) return; this.men[0].setGun(id, att); const k = id + att.join(); if (k !== this.showing) { this.showing = k; this.showGun.geometry = gunWorld(id, att); this.showGun.position.set(0, 0, gunParts(id, att).len * 0.33); this.showT = 0; } }
   menuFrame(t, dt, arm) {
     const v = this.findView(this.map), p = this.pose; if (!this.men[0]) return; this.menuK = lerp(this.menuK, arm ? 1 : 0, 1 - Math.exp(-dt * 4)); const wide = innerWidth / innerHeight, k = this.menuK, a = v.a + Math.sin(t * 0.17) * 0.13 + k * 0.1, D = 2.75 - k * 0.15; p[0] = v.x; p[2] = v.z; p[F.yaw] = v.a + Math.PI + 0.42 + Math.sin(t * 0.5) * 0.04; p[F.pitch] = -0.06; this.men[0].pose(p, t); this.men[0].u.uShade.value = 1;

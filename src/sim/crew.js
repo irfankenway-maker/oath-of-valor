@@ -8,13 +8,13 @@ export const Crew = {
   // ---- On foot: things worth walking to. Returns true while busy with one.
   findDuty() {
     const { m, e } = this; if (this.duty || this.target || m.state !== 'live') return;
-    if (m.mode !== 'ffa') { let b = null, bd = e.cls === 'support' ? 18 : 9; for (const o of m.ents) { if (o.team !== e.team || !m.canRevive(o) || Math.abs(o.y - e.y) > 2 || (o.helper && o.helper !== e && m.time - o.helped < 1.5) || (e.cls !== 'support' && this.kind < 0.5 && !o.isPlayer)) continue; const d = D2(o, e) - (o.isPlayer ? 8 : 0); if (d < bd && d < (m.time - o.deadAt < 5 ? 99 : 6)) { bd = d; b = o; } } if (b) { b.helper = e; b.helped = m.time + 1.5; if (this.goto(b.x, b.y, b.z, 900)) { this.duty = { k: 'revive', o: b, until: m.time + 9 }; return; } } }
+    if (m.mode !== 'ffa') { let b = null, bd = e.cls === 'support' ? 24 : 12; for (const o of m.ents) { if (o.team !== e.team || !m.canRevive(o) || Math.abs(o.y - e.y) > 2 || (o.helper && o.helper !== e && m.time - o.helped < 1.5) || (e.cls !== 'support' && this.kind < 0.5 && !o.isPlayer)) continue; const d = D2(o, e) - (o.isPlayer ? 8 : 0); if (d < bd && d < (m.time - o.deadAt < 7 ? 99 : 8)) { bd = d; b = o; } } if (b) { b.helper = e; b.helped = m.time + 1.5; if (this.goto(b.x, b.y, b.z, 900)) { this.duty = { k: 'revive', o: b, until: m.time + 9 }; return; } } }
     if (!m.vehicles.length) return;
-    if (e.cls === 'engineer') { const v = m.vehicles.find((q) => q.alive && q.hp < q.D.hp * 0.8 && (!q.seats.some(Boolean) || (q.team === e.team && Math.abs(q.speed) < 1.5)) && D2(q, e) < 12); if (v && this.beside(v)) { this.duty = { k: 'mend', v, until: m.time + 14 }; return; } }
+    if (e.cls === 'engineer') { const v = m.vehicles.find((q) => q.alive && q.hp < q.D.hp * 0.8 && (!q.seats.some(Boolean) || (q.team === e.team && Math.abs(q.speed) < 1.5)) && D2(q, e) < 30); if (v && this.beside(v)) { this.duty = { k: 'mend', v, until: m.time + 14 }; return; } }
     if (this.rideT > m.time) return; this.rideT = m.time + 1.5 + R() * 2; const early = m.time - (m.liveAt ?? 0) < 8; let b = null, bs = early ? 24 : 16;
     for (const v of m.vehicles) {
       if (!v.alive || v.hp < v.D.hp * 0.3 || Math.abs(v.speed) > 1.2 || m.seatFor(v, e) < 0) continue; v.claims ||= {}; const free = v.seats.filter((s) => !s).length - Object.entries(v.claims).filter(([id, t]) => t > m.time && +id !== e.id).length; if (free <= 0 || (early && free < 2 && v.D.seats.length > 2)) continue;
-      if (this.keep(v)) continue; const d = D2(v, e) - (v.type === 'jeep' ? 0 : 4) - (v.seats[0] ? 3 : 0) + (e.cls === 'recon' ? 6 : 0); if (d < bs) { bs = d; b = v; }
+      if (this.keep(v)) continue; const d = D2(v, e) - (v.type === 'jeep' ? 0 : 4) - (v.seats[0] ? 3 : 0) + (e.cls === 'recon' ? 14 : e.cls === 'engineer' ? -7 : e.cls === 'support' ? 6 : 0); if (d < bs) { bs = d; b = v; }
     }
     if (b && R() < (early ? 0.85 : 0.7) && this.beside(b)) { b.claims[e.id] = m.time + 9; this.duty = { k: 'ride', v: b, until: m.time + 9 }; }
   },
@@ -33,11 +33,11 @@ export const Crew = {
   // Crates and sensors.
   gear(c) {
     const { m, e } = this; if (e.gadT > 0 || e.w[2] || m.state !== 'live') return;
-    if (e.cls === 'support') { if (!this.target && (e.hp < 60 || (R() < 0.1 && m.ents.some((o) => o !== e && o.alive && !o.veh && m.friends(o, e) && D2(o, e) < 6 && (o.hp < 60 || (o.w[0]?.left ?? 99) < o.w[0]?.mag))))) c.gad = true; } else if (R() < (this.objective && D2(this.objective, e) < 12 ? 0.08 : 0.015) || (this.last && m.time - this.last.at < 2 && R() < 0.15)) c.gad = true;
+    if (e.cls === 'support') { if (R() < 0.25 && m.ents.some((o) => o !== e && o.team === e.team && !o.alive && m.canRevive(o) && D2(o, e) < 5)) { c.gad = true; return; } const f = this.objective; if (f && D2(f, e) < 7 && (f.fight || f.owner !== e.team) && R() < 0.12) { c.gad = true; return; } if (!this.target && (e.hp < 60 || (R() < 0.1 && m.ents.some((o) => o !== e && o.alive && !o.veh && m.friends(o, e) && D2(o, e) < 6 && (o.hp < 60 || (o.w[2] && o.w[2].left < 1)))))) c.gad = true; } else if (this.watch && !this.last && R() < 0.97) return; else if (R() < (this.objective && D2(this.objective, e) < 12 ? 0.08 : 0.015) || (this.last && m.time - this.last.at < 2 && R() < 0.15)) c.gad = true;
   },
   // Launchers: rockets are kept for vehicles, the grenade launcher is also for groups and people behind cover.
   lookVehicles() {
-    const { m, e } = this; this.prey = null; if (!m.vehicles.length) return; const armed = e.w[2] && e.w[2].ammo + e.w[2].left > 0; let bd = 62;
+    const { m, e } = this; this.prey = null; if (!m.vehicles.length) return; const armed = e.w[2] && e.w[2].ammo + e.w[2].left > 0; let bd = 85;
     for (const v of m.vehicles) { if (!v.alive || !v.seats.some(Boolean) || (m.mode === 'ffa' ? v.seats.includes(e) : v.team === e.team)) continue; const d = D2(v, e); if (d > bd || Math.abs(wrap(Math.atan2(-(v.x - e.x), -(v.z - e.z)) - e.yaw)) > (d < 18 ? 2.4 : 1.1) || !m.world.clear(e.x, e.y + e.eye, e.z, v.x, v.y + 1.2, v.z)) continue; bd = d; this.prey = v; if (v.D.armor < 0.2 && !this.target && !armed && d < 30 && !this.cover && R() < 0.12) this.findCover({ x: v.x, y: v.y, z: v.z, eye: 1.7 }); }
     if (!armed || !this.prey) this.preyT = 0.5 + (1 - this.s) * 0.9 + R() * 0.5;
   },
@@ -65,8 +65,8 @@ export const Crew = {
   },
   lookOut(v, S) {
     const { m, e } = this, taste = TASTE[S.gun], y = v.y + v.D.mounts[S.gun].at[1]; let best = null, bs = 1e9; const see = (o, h) => m.world.clear(v.x, y, v.z, o.x, o.y + h, o.z);
-    for (const o of m.ents) { if (!o.alive || o === e || m.friends(e, o) || o.shield > 0 || (o.veh && !o.veh.D.seats[o.seat].open) || o.veh === v) continue; const d = D2(o, v); if (d > 62) continue; const s = d + taste.man - (o === this.foe ? 9 : 0) - (o.id === e.lastHitBy ? 5 : 0) + (o.crouch > 0.5 ? 6 : 0); if (s < bs && see(o, o.eye * 0.8)) { bs = s; best = o; } }
-    for (const u of m.vehicles) { if (u === v || !u.alive || taste[u.type] === undefined || !u.seats.some(Boolean) || (m.mode === 'ffa' ? false : u.team === e.team)) continue; const d = D2(u, v), s = d + taste[u.type] - (u === this.foe ? 9 : 0); if (d < 66 && s < bs && see(u, u.D.h * 0.7)) { bs = s; best = u; } }
+    for (const o of m.ents) { if (!o.alive || o === e || m.friends(e, o) || o.shield > 0 || (o.veh && !o.veh.D.seats[o.seat].open) || o.veh === v) continue; const d = D2(o, v); if (d > 85) continue; const s = d + taste.man - (o === this.foe ? 9 : 0) - (o.id === e.lastHitBy ? 5 : 0) + (o.crouch > 0.5 ? 6 : 0); if (s < bs && see(o, o.eye * 0.8)) { bs = s; best = o; } }
+    for (const u of m.vehicles) { if (u === v || !u.alive || taste[u.type] === undefined || !u.seats.some(Boolean) || (m.mode === 'ffa' ? false : u.team === e.team)) continue; const d = D2(u, v), s = d + taste[u.type] - (u === this.foe ? 9 : 0); if (d < 90 && s < bs && see(u, u.D.h * 0.7)) { bs = s; best = u; } }
     if (best !== this.foe) { this.foe = best; if (best) { const d = D2(best, v), me = best.isPlayer || best.seats?.some((o) => o?.isPlayer); this.foeErr = d * (0.09 - this.s * 0.04) * (me ? m.soft : 1); this.foeT = this.react * (1.1 + R() * 0.8) * (me ? m.ease : 1); if (best.D === undefined && m.time - (best.spotT || -9) > 1.5) { best.spotT = m.time; m.intel.push({ x: best.x, y: best.y, z: best.z, at: m.time, who: best, team: e.team }); } } }
   },
   gun(dt, c, v, S) {
@@ -93,7 +93,7 @@ export const Crew = {
     }
     const wy = Math.atan2(-(q.x - v.x), -(q.z - v.z)), d = wrap(wy - v.yaw), a = Math.abs(d), far = p[Math.min(p.length - 1, j + 5)], bend = Math.abs(wrap(Math.atan2(-(far.x - q.x), -(far.z - q.z)) - wy)); if (this.back > 0) { this.back -= dt; c.mz = -0.9; c.mx = tk ? this.backS : -Math.sign(-d) || this.backS; return; }
     if (tk) { c.mx = clamp(-d * 2.6, -1, 1); c.mz = a > 0.75 ? 0 : 1 - a * 0.8; } else { if (a > 2.1 && this.jamN < 3) { this.back = 0.9; this.backS = R() < 0.5 ? 1 : -1; } c.mx = clamp(-d * 2.3, -1, 1); c.mz = clamp(1 - a * 0.55 - (Math.abs(v.speed) > 6 ? bend * 0.45 : 0), 0.42, 1); if (Math.abs(v.speed) > 7.5 && (a > 0.5 || bend > 0.9 || end < 7)) c.jump = true; }
-    if (end < 6) c.mz = Math.min(c.mz, 0.55); const foe = this.foe; if (foe && v.D.seats[0].gun && D2(foe, v) < 48 && foe.alive) c.mz *= (foe.D || v.type === 'tank') && Math.sin(T * 0.7 + this.ex) > -0.3 ? 0.15 : 0.65;
+    if (end < 6) c.mz = Math.min(c.mz, 0.55); const foe = this.foe; if (foe && v.D.seats[0].gun && D2(foe, v) < 62 && foe.alive) c.mz *= (foe.D || v.type === 'tank') && Math.sin(T * 0.7 + this.ex) > -0.3 ? 0.15 : 0.65;
     // Someone or something in front
     const s = Math.sin(v.yaw), k = Math.cos(v.yaw); for (const u of m.vehicles) { if (u === v || !u.alive || u.team !== v.team) continue; const dx = u.x - v.x, dz = u.z - v.z, ah = -(dx * s + dz * k), sd = Math.abs(dx * k - dz * s); if (ah > 0 && ah < v.D.hl + u.D.hl + 2 && sd < v.D.hw + u.D.hw && v.id > u.id) { c.mz = Math.min(c.mz, 0.1); this.slowT += dt; if (this.slowT > 2.5) { this.slowT = 0; this.way = null; this.waitT = 0; this.back = 0.8; this.backS = R() < 0.5 ? 1 : -1; } } }
     if (Math.abs(v.speed) < 0.45 && Math.abs(c.mz) > 0.3) { if ((this.still = (this.still || 0) + dt) > 1.1) { this.still = 0; this.jamN++; this.back = 0.8 + R() * 0.9; this.backS = R() < 0.5 ? 1 : -1; if (this.jamN % 2 === 0) { this.way = null; this.waitT = 0; } } } else { this.still = 0; if (Math.abs(v.speed) > 3) this.jamN = Math.max(0, this.jamN - dt * 0.5); }
