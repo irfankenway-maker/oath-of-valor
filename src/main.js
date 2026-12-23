@@ -174,8 +174,9 @@ function aim(look, dt) {
   for (const e of list) { const dx = e.x - o.x, dz = e.z - o.z, d = Math.hypot(dx, dz); if (d > 110 || d < 0.5) continue; const ty = e.D ? e.y + e.D.h * 0.6 : e.y + e.eye * 0.76, yw = Math.atan2(-dx, -dz), pt = Math.atan2(ty - ey, d), ex = wrap(yw - p.yaw - ry), ep = pt - p.pitch - rp, er = Math.hypot(ex, ep); if (er > 0.3 || er - 0.4 / d > be) continue; if (!m.world.clear(o.x, ey, o.z, e.x, ty, e.z)) continue; b = e; be = er - 0.4 / d; by = yw; bp = pt; bd = d; }
   const on = b && be < 0.012 + 0.12 / bd; hudState.over = on ? (b.D ? { name: b.D.name } : b) : null; let y = look.yaw, q = look.pitch;
   const key = b ? (b.D ? 100 + b.id : b.id) : -1; if (b && look.pad && S.assist) {
-    const near = clamp(1 - be / (0.085 + p.ads * 0.03), 0, 1), slow = 1 - near * 0.52; y *= slow; q *= slow; if (aimS.id === key) { const k = near * (look.moving || look.looking ? 0.62 : 0.3); y += wrap(by - aimS.yaw) * k; q += (bp - aimS.pit) * k * 0.7; } if (look.snap && be < 0.17) aimS.snap = 0.2;
-    const pull = aimS.snap > 0 ? 13 : p.cmd.fire ? 3.4 * near : 0; if (pull) { const k = 1 - Math.exp(-pull * dt); y += wrap(by - p.yaw - ry) * k; q += (bp - p.pitch - rp) * k * 0.8; } aimS.id = key; aimS.yaw = by; aimS.pit = bp;
+    const h = S.pull, near = clamp(1 - be / ((0.085 + p.ads * 0.03) * (0.5 + h / 2)), 0, 1), slow = 1 - near * 0.52 * h; // h: how strong the player wants it, 1 is full.
+    y *= slow; q *= slow; if (aimS.id === key) { const k = near * (look.moving || look.looking ? 0.62 : 0.3) * h; y += wrap(by - aimS.yaw) * k; q += (bp - aimS.pit) * k * 0.7; } if (look.snap && be < 0.17 * h) aimS.snap = 0.2;
+    const pull = aimS.snap > 0 ? 13 * h * h : p.cmd.fire ? 3.4 * near * h : 0; if (pull) { const k = 1 - Math.exp(-pull * dt); y += wrap(by - p.yaw - ry) * k; q += (bp - p.pitch - rp) * k * 0.8; } aimS.id = key; aimS.yaw = by; aimS.pit = bp;
   } else aimS.id = -1; aimS.snap -= dt; if (S.auto && on && bd < 60) p.cmd.fire = true; p.yaw = wrap(p.yaw + y); p.pitch = ride ? clamp(p.pitch + q, -0.75, 0.55) : clamp(p.pitch + q, -1.45, 1.45);
 }
 

@@ -42,7 +42,7 @@ export const show = (on) => { $('hud').hidden = !on; $('touch').hidden = !(on &&
 export function reset(m, img) {
   M = m; mapImg = img; mode = m.mode; last.clear(); for (const k of ['feed', 'log', 'radio', 'medal', 'pop', 'banner', 'dirs', 'help', 'marks', 'tags']) $(k).innerHTML = ''; $('banner').className = ''; for (const c of $('hud').children) c.style.visibility = ''; $('touch').style.visibility = ''; $('kc').hidden = $('sb').hidden = $('scope').hidden = true; dead.v = false; popN = 0; news(news.v);
   $('modeName').textContent = `${m.cfg.name}, ${m.map.name}`; $('gadget').innerHTML = `<i></i>${isTouch ? '' : `<kbd class="kk">X</kbd>${kb('gad')}`}`; useK = ''; seatK = '';
-  $('flags').innerHTML = mode === 'dom' ? m.flags.map((f) => `<div class="flag"><span>${f.name}</span></div>`).join('') : ''; $('marks').innerHTML = mode === 'dom' ? m.flags.map((f) => `<div class="mark"><div class="flag"><span>${f.name}</span></div><small></small></div>`).join('') : ''; $('tags').innerHTML = m.ents.map((e) => (m.friends(e, m.player) ? `<div class="tagn ${e.squad === m.player.squad ? 'squad' : ''}" hidden><span>${esc(e.name)}</span><em>${I.support}</em></div>` : '<div class="tagn foem" hidden><u></u></div>')).join(''); $('vtags').innerHTML = m.vehicles.map((v) => `<div class="vtag" hidden>${I[v.type]}</div>`).join('');
+  $('flags').innerHTML = mode === 'dom' ? m.flags.map((f) => `<div class="flag"><span>${f.name}</span></div>`).join('') : ''; $('marks').innerHTML = mode === 'dom' ? m.flags.map((f) => `<div class="mark"><div class="flag"><span>${f.name}</span></div><small></small></div>`).join('') : ''; $('tags').innerHTML = m.ents.map((e) => (m.friends(e, m.player) ? `<div class="tagn ${e.squad === m.player.squad ? 'squad' : ''}" hidden><span>${esc(e.name)}</span><em>${I.support}</em></div>` : '<div class="tagn foem" hidden><u></u></div>')).join(''); $('vtags').innerHTML = m.vehicles.map((v) => `<div class="vtag" hidden>${I[v.type]}<b>${v.D.name}</b><p><s></s><i></i></p></div>`).join(''); vsee.length = 0;
 }
 const kids = {}; const nm = (e) => `<span class="${e === M.player ? 'me' : M.friends(e, M.player) ? 'us' : 'them'}">${e.p.clan && e !== M.player ? `[${e.p.clan}] ` : ''}${esc(e.name)}</span>`;
 const fade = (p, ms) => { setTimeout(() => p.classList.add('out'), ms); setTimeout(() => p.remove(), ms + 420); };
@@ -108,6 +108,7 @@ function gadget(m, p, live) {
 }
 // What the Use button does now, and the panel for the vehicle someone is in.
 let useK = '', seatK = '';
+const vsee = []; // when each vehicle was last in plain sight
 function vehicle(m, p, live, S) {
   const u = live && m.state === 'live' ? m.usable(p) : null, v = p.veh, d = p.doing, key = u ? `${u.k}${u.v?.id ?? ''}${u.o?.id ?? ''}${!!u.mend}` : ''; const tb = isTouch && $('touch').querySelector('.use'), box = $('use');
   if (key !== useK) { useK = key; const seat = u?.k === 'enter' && u.v.D.seats[m.seatFor(u.v, p)], text = !u ? '' : u.k === 'exit' ? 'Get out' : u.k === 'revive' ? `Hold to revive ${u.o.name}` : u.k === 'repair' ? `Hold to repair` : u.mend ? `${seat.name}, or hold to repair` : `${u.v.D.name}: ${seat.name.toLowerCase()} seat`, ic = !u ? '' : I[{ exit: 'exit', revive: 'support', repair: 'engineer' }[u.k] || u.v.type]; if (isTouch) { tb.hidden = !u; tb.firstChild.innerHTML = ic; tb.querySelector('span').textContent = text; tb.classList.toggle('exit', u?.k === 'exit'); } else { box.hidden = !u || u.k === 'exit'; box.innerHTML = `<kbd class="kk">E</kbd>${kb('use')}${ic}<span>${esc(text)}</span>`; } }
@@ -118,7 +119,17 @@ function vehicle(m, p, live, S) {
   }
   if (sk) { const el = $('veh'), h = v.hp / v.D.hp; if (last.get('vhp') !== (h * 100 | 0)) { last.set('vhp', h * 100 | 0); el.querySelector('.vh i').style.transform = `scaleX(${h})`; el.classList.toggle('low', h < 0.3); } if (seat.gun) { const W = GUNS[seat.gun], jam = v.jam === seat.gun, q = W.heat ? Math.min(1, v.heat[seat.gun]) : 1 - Math.max(0, v.cd[seat.gun]) * W.rpm / 60; el.querySelector('.vg u').style.transform = `scaleX(${q})`; const c = `vg ${jam ? 'jam' : W.heat ? 'heat' : q < 1 ? 'load' : ''}`, g = el.querySelector('.vg'); if (g.className !== c) { g.className = c; g.firstChild.textContent = jam ? 'Too hot' : c === 'vg load' ? 'Loading' : W.name; } } }
   const gp = $('gunpt'), G = S.gun; if (gp.hidden === !!G) gp.hidden = !G; if (G) { S.v.set(G.x, G.y, G.z).project(S.cam); gp.style.transform = `translate(${((S.v.x + 1) / 2 * innerWidth) | 0}px, ${((1 - S.v.y) / 2 * innerHeight) | 0}px)`; gp.style.opacity = S.v.z < 1 ? 1 : 0; }
-  m.vehicles.forEach((q, i) => { const el = $('vtags').children[i], dd = Math.hypot(q.x - p.x, q.z - p.z), crew = q.seats.some(Boolean), foe = crew && (m.mode === 'ffa' ? q !== v : q.team !== p.team), show = live && q.alive && q !== v && (foe ? q.markT > m.time || q.seats.some((e) => e && m.marked(e, p)) : !v && dd < 55 && m.seatFor(q, p) >= 0); let on = show; if (on) { S.v.set(q.x, q.y + q.D.h + 1.1, q.z).project(S.cam); on = S.v.z < 1 && Math.abs(S.v.x) < 1 && Math.abs(S.v.y) < 1; if (on) { el.style.transform = `translate(${((S.v.x + 1) / 2 * innerWidth) | 0}px, ${((1 - S.v.y) / 2 * innerHeight) | 0}px) translate(-50%, -100%)`; el.style.setProperty('--h', q.hp / q.D.hp); const c = `vtag ${foe ? 'foe' : crew ? 'us' : ''}`; if (el.className !== c) el.className = c; } } if (el.hidden === on) el.hidden = !on; });
+  // Vehicles: an enemy one shows its health while it is in sight, spotted, or just hit by the player. Ones to get into show only their picture and bar.
+  m.vehicles.forEach((q, i) => {
+    const el = $('vtags').children[i], dd = Math.hypot(q.x - p.x, q.z - p.z), crew = q.seats.some(Boolean), mine = q.by === p && m.time - q.hitAt < 3 && q.team !== p.team, foe = (crew || mine) && (m.mode === 'ffa' ? q !== v : q.team !== p.team);
+    if (foe && live && q.alive && (S.f + i) % 6 === 0 && m.world.clear(p.x, p.y + p.eye, p.z, q.x, q.y + q.D.h + 0.3, q.z)) vsee[i] = m.time; const see = m.time - (vsee[i] ?? -9) < 0.7;
+    let on = live && q.alive && q !== v && (foe ? see || mine || q.markT > m.time || q.seats.some((e) => e && m.marked(e, p)) : !v && dd < 55 && m.seatFor(q, p) >= 0);
+    if (on) {
+      S.v.set(q.x, q.y + q.D.h + 1.1, q.z).project(S.cam); on = S.v.z < 1 && Math.abs(S.v.x) < 1 && S.v.y > -1 && S.v.y < (foe && dd < 25 ? 3 : 1);
+      if (on) { const h = q.hp / q.D.hp, c = `vtag ${foe ? 'foe' : crew ? 'us' : ''} ${foe && h < 0.3 ? 'low' : ''}`; el.style.transform = `translate(${((S.v.x + 1) / 2 * innerWidth) | 0}px, ${((1 - Math.min(S.v.y, foe ? 0.45 : 1)) / 2 * innerHeight) | 0}px) translate(-50%, -100%)`; el.style.setProperty('--h', h); if (el.className !== c) el.className = c; }
+    }
+    if (el.hidden === on) el.hidden = !on;
+  });
 }
 const pad = () => document.documentElement.classList.contains('pad');
 function drawMap(m, p) {

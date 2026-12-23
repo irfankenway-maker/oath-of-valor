@@ -11,7 +11,7 @@ const base = () => ({
   classes: fresh(),
   stats: { matches: 0, wins: 0, kills: 0, deaths: 0, best: 0, heads: 0 }, set: { sens: 1, adsSens: 0.75, assist: true, auto: false, invert: false, sfx: true, music: true, voice: true, buzz: true, quality: 'auto', fps: 0, clean: false, fov: 62, hud: 1, btn: 1, see: 0.85, level: 'normal', tags: true, pick: '', lay: {} },
 });
-let P = base(); { const s = read(KEY); if (s) P = { ...P, ...s, stats: { ...P.stats, ...s.stats }, set: { ...P.set, ...s.set } }; else if (freePlay) Object.assign(P.set, read(MAIN)?.set, { assist: true, auto: true, pick: '' }); }
+let P = base(); { const s = read(KEY); if (s) P = { ...P, ...s, stats: { ...P.stats, ...s.stats }, set: { ...P.set, ...s.set } }; else if (freePlay) Object.assign(P.set, read(MAIN)?.set, { assist: true, pull: 1, auto: true, pick: '' }); }
 if (freePlay) { P.level = MAX_LEVEL; P.xp = 0; P.set.clean = true; P.guns = Object.fromEntries(Object.keys(WEAPONS).map((w) => [w, Math.max(P.guns[w] || 0, 9999)])); }
 // Version 1.3.0 started everybody on Hard, which was too hard. This moves them to Normal once.
 if (!P.fair) { if (P.set.level === 'hard') { P.set.level = 'normal'; P.tune = 0; } P.fair = 1; }

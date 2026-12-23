@@ -1,5 +1,5 @@
 // Keyboard and mouse, touch, and gamepad, merged into one set of commands.
-import { profile } from './profile.js';
+import { freePlay, profile } from './profile.js';
 import { isDown, mute, pad, stickFor } from './pad.js';
 import * as hud from './ui/hud.js';
 export const isTouch = !window.deck && matchMedia('(pointer: coarse)').matches || !window.deck && new URLSearchParams(location.search).has('touch');
@@ -15,7 +15,7 @@ export function initInput(canvas, handlers) {
   document.addEventListener('mousedown', (e) => { if (state.locked) { mouse |= 1 << e.button; if (e.button === 0) once.add('Mouse0'); } }); document.addEventListener('mouseup', (e) => { mouse &= ~(1 << e.button); }); document.addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('wheel', (e) => { if (state.locked) wheel = Math.sign(e.deltaY); }, { passive: true });
   document.addEventListener('pointerlockchange', () => { state.locked = document.pointerLockElement === canvas; mouse = 0; if (state.locked) freed = false; else handlers.unlock?.(freed); });
-  profile.set.raise ??= isTouch; if (isTouch) initTouch();
+  profile.set.raise ??= isTouch; profile.set.pull ??= isTouch || freePlay ? 1 : 0.4; if (isTouch) initTouch();
 }
 // The browser reports a lost pointer a moment later. freed tells the game letting go by itself from the player pressing Esc.
 let freed = false; export const release = () => { if (state.locked) freed = true; document.exitPointerLock?.(); };
