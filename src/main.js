@@ -43,7 +43,7 @@ function menuGun() { const l = loadout(); stage.menuGun(l.primary, l.pAtt); }
 function goHome() { mode = 'menu'; m = null; people = []; bench = []; taken = new Set(); hud.show(false); spot.close(); engines([]); ambience(''); setMusic(''); setMusic(P.set.music ? 'menu' : ''); stage.setMenu(); menuGun(); scr.home(homeCb); }
 const openArmory = (back) => { mode = 'armory'; scr.armory({ gun: (g, a) => stage.menuGun(g, a), back }); };
 const homeCb = { play: () => find(), maps: () => scr.maps({ back: () => scr.home(homeCb) }), settings: () => scr.settings({ back: () => scr.home(homeCb), changed, hud: hud.show, maps: true }), armory: () => openArmory(() => { mode = 'menu'; menuGun(); scr.home(homeCb); }), quit: () => window.deck?.quit(), restart: () => window.deck?.restart(), free: switchFree };
-function changed(k) { applySound(); if (k === 'tags') layout.apply(); if (k === 'quality' || k === 'fps') stage.quality(P.set.quality); if (k === 'music') { setMusic(''); if (P.set.music && !m) setMusic('menu'); } }
+function changed(k) { applySound(); if (k === 'reset') menuGun(); if (k === 'tags') layout.apply(); if (k === 'quality' || k === 'fps') stage.quality(P.set.quality); if (k === 'music') { setMusic(''); if (P.set.music && !m) setMusic('menu'); } }
 
 let lobbyId = 0, bench = [], lastThree = [];
 // Three different maps to vote on: not the one just played, and as few repeats from the last vote as possible.

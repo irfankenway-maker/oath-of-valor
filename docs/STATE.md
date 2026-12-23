@@ -40,6 +40,7 @@
 - Bots walk a navigation grid. `node scripts/mapcheck.mjs` checks it; `node scripts/drivecheck.mjs` shows how vehicles get around and where they park; `node scripts/simcheck.mjs` plays bot-only matches and prints balance numbers.
 - The controller layout is in `src/binds.js`: one set for on foot, one for vehicles, saved in `profile.set.pad`. Read buttons in play through it, never with a fixed number, and write prompts with `btn()` in `hud.js`. Menus and the deploy screen keep fixed buttons. The Controls screen shows only while a controller is in use.
 - The frame limit (Settings, `src/pace.js`) skips screen refreshes. It can only lower the rate: a 60 Hz screen never shows more than 60.
+- Reset progress is in Settings from the home screen, not during a match or in Free Play (`resetProgress` in `src/profile.js`). It keeps the name, settings and button layout.
 - Difficulty is a button on the home screen as well as a row in Settings.
 - Free Play is a button on the home screen (`freePlay` in `src/profile.js`). It has its own save, everything unlocked, very easy opponents (`FREE` in `levels.js`), ammo that never runs out, and only the friendly chat lines in `KIND` (`personas.js`). Switching reloads the page.
 - Difficulty is in `src/sim/levels.js` (Easy to Extreme, Normal by default: the owner found 1.2 far too easy and Hard too hard, so Normal sits between). `profile.tune` shifts it a little after each match.

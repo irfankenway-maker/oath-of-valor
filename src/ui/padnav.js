@@ -6,7 +6,7 @@ import * as layout from './layout.js';
 const root = document.getElementById('screens'), bar = document.createElement('div'); bar.id = 'hints'; document.body.append(bar);
 let sec = null, at = null, key = '', dir = '', wait = 0;
 const g = (n, t) => `<span><kbd>${n}</kbd>${t}</span>`;
-const HINT = { home: [g('A', 'Select')], armory: [g('A', 'Equip'), g('B', 'Back'), g('LB', ''), g('RB', 'Category'), g('LT', ''), g('RT', 'Class')], lobby: [g('A', 'Select'), g('B', 'Leave')], maps: [g('A', 'Choose'), g('B', 'Back')], controls: [g('A', 'Change'), g('LB', ''), g('RB', 'On foot or in vehicles'), g('B', 'Done')], settings: [g('A', 'Change'), g('◂ ▸', 'Adjust'), g('B', 'Back')], paused: [g('A', 'Select'), g('B', 'Resume')], end: [g('A', 'Select')] };
+const HINT = { home: [g('A', 'Select')], armory: [g('A', 'Equip'), g('B', 'Back'), g('LB', ''), g('RB', 'Category'), g('LT', ''), g('RT', 'Class')], lobby: [g('A', 'Select'), g('B', 'Leave')], maps: [g('A', 'Choose'), g('B', 'Back')], controls: [g('A', 'Change'), g('LB', ''), g('RB', 'On foot or in vehicles'), g('B', 'Done')], wipe: [g('A', 'Select'), g('B', 'Keep my progress')], settings: [g('A', 'Change'), g('◂ ▸', 'Adjust'), g('B', 'Back')], paused: [g('A', 'Select'), g('B', 'Resume')], end: [g('A', 'Select')] };
 const box = () => sec?.querySelector('.keys') || sec, items = () => [...(box()?.querySelectorAll('button, input') || [])].filter((e) => !e.disabled && e.offsetParent !== null);
 const name = (e) => { const d = Object.entries(e?.dataset || {})[0]; return d ? `[data-${d[0]}="${CSS.escape(d[1])}"]` : ''; };
 function go(e, quiet) { if (!e) return; if (e !== at && !quiet) ui('move'); at = e; key = name(e); e.focus({ preventScroll: true }); e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }

@@ -20,6 +20,8 @@ if (!P.classes[0].cls) { const old = P.classes, now = fresh(), i = P.cls; for (c
 P.set.pad = repair(P.set.pad);
 export const profile = P;
 export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch { /* private mode */ } };
+// Back to level 1. The name, the settings and the button layout stay, and so does the other save.
+export const resetProgress = () => { const { name, set, mode, map, fair } = P; Object.assign(P, base(), { name, set, mode, map, fair }); save(); };
 export const gunKills = (w) => P.guns[w] || 0;
 export const unlocked = (w) => P.level >= WEAPONS[w].lvl;
 export const attOpen = (w, a) => canAttach(w, a) && gunKills(w) >= ATTACH[a].kills;

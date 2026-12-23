@@ -121,3 +121,4 @@ body.touchy #sb:has(.two) { font-size: .95em; inset: 3% 9% auto; } #sb:has(.two)
 .pad #paused .pads { position: absolute; left: 24em; top: 50%; transform: translateY(-50%); margin: 0; gap: .45em 1.8em; } #paused .pads kbd { min-width: 3.4em; }
 @media (max-height: 430px) { .kits { gap: .3em; } .kitbtn { padding: .32em .9em; } .kitbtn b { font-size: 1.25em; } .kitbtn span { font-size: .82em; } }
 body:has(#deploy:not([hidden])) #help { visibility: hidden; }
+#wipe { flex-direction: column; align-items: flex-start; justify-content: center; gap: .8em; } #wipe h2 { font-size: 3em; } #wipe p { max-width: 34em; font-size: 1.1em; line-height: 1.45; } #wipe .acts { margin-top: .6em; }
