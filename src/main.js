@@ -130,7 +130,7 @@ function onEvent(ev) {
   if (t === 'supply' && mine) { play('magIn', { gain: 0.5 }); hud.help('Grenades and launcher topped up', 1600); } if (t === 'mark' && ev.by === p) play('tick', { clear: true, gain: 0.5 });
   if (t === 'spark') { const g = m.gap(ev.v, ev.e.x, ev.e.z), dx = ev.v.x - ev.e.x, dz = ev.v.z - ev.e.z, l = Math.hypot(dx, dz) || 1; fx.sparks(ev.e.x + dx / l * (g + 0.35), ev.e.y + 0.8, ev.e.z + dz / l * (g + 0.35), 4); play('weld', { pos, gain: 0.35, far: 25, vary: 0.15 }); }
   if (t === 'revive') { play('revive', { pos, gain: 0.6 }); fx.p(ev.e.x, ev.e.y + 0.8, ev.e.z, 0, 0.8, 0, 0.9, 1.4, 0x9fe8a8, 0.6, 0.5, 1); }
-  if ((t === 'spawn' || t === 'revive') && mine) { cam3 = null; kc = null; hud.killcam(false); hud.dead.v = false; hud.banner(null); stage.vm.sw = 1; if (spot.deploy.on) { spot.close(); clearInput(); lock(canvas); } if (t === 'revive') { hud.medal(`${ev.by.name} revived you`); ui('earn'); } }
+  if ((t === 'spawn' || t === 'revive') && mine) { mute(); cam3 = null; kc = null; hud.killcam(false); hud.dead.v = false; hud.banner(null); stage.vm.sw = 1; if (spot.deploy.on) { spot.close(); clearInput(); lock(canvas); } if (t === 'revive') { hud.medal(`${ev.by.name} revived you`); ui('earn'); } }
 }
 
 function vehicleShot(ev) {
@@ -198,7 +198,7 @@ const setEar = () => { const c = stage.cam; ear.x = c.position.x; ear.y = c.posi
 
 function simulate(dt) {
   const p = m.player; let look = { yaw: 0, pitch: 0 }; acc = Math.min(acc + dt, 0.1);
-  if (mode === 'play' && !p.bot) { const seat = p.veh?.D.seats[p.seat]; look = read(p.cmd, seat?.gun ? hudState.zoom * 0.7 : p.ads, dt, !!p.veh); if (p.cmd.swap === 9) p.cmd.swap = p.cur === 0 ? 1 : 0; if (p.slide > 0) p.slid = true; else if (p.slid) { p.slid = false; touch.crouch = false; } if (look.chat && !isTouch) { hud.openSay(true); } if (p.alive && !over) aim(look, dt); else if (cam3 && (p.cmd.jump || (kc && p.cmd.fire && isTouch)) && !spot.deploy.on) skip(); if (over || !p.alive) { p.cmd.fire = p.cmd.tap = p.cmd.reload = p.cmd.nade = p.cmd.melee = p.cmd.gad = p.cmd.use = false; p.cmd.swap = -1; } const b = held('Tab') || look.score; if (b !== shownBoard) { shownBoard = b; hud.board(b); } }
+  if (mode === 'play' && !p.bot) { const seat = p.veh?.D.seats[p.seat]; look = read(p.cmd, seat?.gun ? hudState.zoom * 0.7 : p.ads, dt, !!p.veh); if (p.cmd.swap === 9) p.cmd.swap = p.cur === 0 ? 1 : 0; if (p.slide > 0) p.slid = true; else if (p.slid) { p.slid = false; touch.crouch = false; } if (look.chat && !isTouch) { hud.openSay(true); } if (p.alive && !over) aim(look, dt); else if (cam3 && (p.cmd.jump || (kc && p.cmd.fire && isTouch)) && !spot.deploy.on) skip(); if (over || !p.alive) { p.cmd.jump = p.cmd.fire = p.cmd.tap = p.cmd.reload = p.cmd.nade = p.cmd.melee = p.cmd.gad = p.cmd.use = false; p.cmd.swap = -1; } const b = held('Tab') || look.score; if (b !== shownBoard) { shownBoard = b; hud.board(b); } }
   lookV = [look.yaw / Math.max(dt, 0.001), look.pitch / Math.max(dt, 0.001)];
   let first = true; while (acc >= STEP) { acc -= STEP; [prev, cur] = [cur, prev]; m.step(STEP); snapAll(cur); if ((recT += STEP) >= 1 / 31) { recT = 0; record(); } for (const e of m.drain()) onEvent(e); if (!m) return; foley(); if (first) { first = false; const c = p.cmd; c.reload = c.melee = c.nade = false; c.swap = -1; c.hop = c.tap = false; c.gad = false; c.jump = c.jump && (held('Space') || !!p.veh); } }
 }
