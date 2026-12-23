@@ -15,7 +15,7 @@ import { Stage } from './view/stage.js';
 import { minimapImage } from './view/worldview.js';
 import { ambience, ear, engines, initAudio, play, say, setMusic, suspend, ui, vol } from './audio.js';
 import { award, loadout, profile as P, save, switchFree, freePlay } from './profile.js';
-import { clearInput, held, initInput, isTouch, lock, press, read, state as input, touch } from './input.js';
+import { clearInput, held, initInput, isTouch, lock, press, read, state as input, touch, release } from './input.js';
 import { stickName } from './binds.js';
 import { take } from './pace.js';
 import { apply, onNews, watch } from './update.js';
@@ -77,7 +77,7 @@ async function start(mapId) {
 }
 const snapAll = (a) => { const n = m.ents.length; for (let i = 0; i < n; i++) snap(m.ents[i], m, a.subarray(i * N, i * N + N)); for (const v of m.vehicles) snapVehicle(v, m, a.subarray((n + v.id) * N, (n + v.id + 1) * N)); };
 
-function pause(on) { if (!m || mode !== 'play' || on === paused) return; paused = on; input.active = !on; document.body.classList.toggle('paused', on); clearInput(); mute(); suspend(on); if (on) { document.exitPointerLock?.(); suspend(false); scr.paused({ car: !!m.player.veh, resume: () => pause(false), settings: () => scr.settings({ back: () => { paused = false; pause(true); }, changed, hud: () => {} }), layout: () => scr.arrange(() => { paused = false; pause(true); }), controls: () => scr.controls({ back: () => { paused = false; pause(true); }, car: !!m.player.veh }), update: apply, leave: () => { paused = false; lobbyId++; scr.close(); fade(true).then(() => { goHome(); fade(false); }); } }); } else { scr.close(); hud.relabel(); if (!spot.deploy.on || !cam3) lock(canvas); } }
+function pause(on) { if (!m || mode !== 'play' || on === paused) return; paused = on; input.active = !on; document.body.classList.toggle('paused', on); clearInput(); mute(); suspend(on); if (on) { release(); suspend(false); scr.paused({ car: !!m.player.veh, resume: () => pause(false), settings: () => scr.settings({ back: () => { paused = false; pause(true); }, changed, hud: () => {} }), layout: () => scr.arrange(() => { paused = false; pause(true); }), controls: () => scr.controls({ back: () => { paused = false; pause(true); }, car: !!m.player.veh }), update: apply, leave: () => { paused = false; lobbyId++; scr.close(); fade(true).then(() => { goHome(); fade(false); }); } }); } else { scr.close(); hud.relabel(); if (!spot.deploy.on || !cam3) lock(canvas); } }
 const typeSay = (t) => { if (!m) return; const p = m.player; hud.chat(p, t, false); ui('chat'); m.chat.heard(t); };
 
 /* ---------- match events to sight and sound ---------- */
@@ -160,7 +160,7 @@ function mix(a, b, t, out) {
 function finish(ev) { over = { at: m.time, win: m.won(m.player) && !ev.draw, draw: ev.draw, t: 0, kill: m.lastKill && m.time - m.lastKill.at < 5 ? m.lastKill : null }; setMusic(''); engines([]); spot.close(); ui(over.win ? 'win' : 'lose'); clearInput(); announce(ev.draw ? 'Draw' : over.win ? 'Victory. Good work' : 'We lost this one'); }
 function results() {
   const p = m.player, r = m.ranking().indexOf(p) + 1, w = over.win, bonus = w ? 600 : 300, xp = p.score + bonus, s = P.stats; s.matches++; if (w) s.wins++; s.kills += p.kills; s.deaths += p.deaths; s.heads += p.heads; s.best = Math.max(s.best, p.best); if (!autoplay && !freePlay) P.tune = learn(P.tune, p.kills, p.deaths);
-  const aw = award(xp, killsBy); input.active = false; document.exitPointerLock?.(); hud.show(false); hud.killcam(false); mode = 'end'; if (P.set.music) setMusic('menu');
+  const aw = award(xp, killsBy); input.active = false; release(); hud.show(false); hud.killcam(false); mode = 'end'; if (P.set.music) setMusic('menu');
   // Some people leave after a match
   const gone = people.filter(() => R() < 0.14).slice(0, 3); people = people.filter((q) => !gone.includes(q)); gone.forEach((q) => taken.delete(q.name));
   panel = scr.results({ next: () => find(true), armory: () => openArmory(() => find(true)), leave: () => fade(true).then(() => { goHome(); fade(false); }) }, m, { title: over.draw ? 'Draw' : w ? 'Victory' : 'Defeat', win: w, draw: over.draw, line: m.mode === 'ffa' ? `You finished ${r}${['th', 'st', 'nd', 'rd'][r] || 'th'}` : `${m.score[p.team]} to ${m.score[1 - p.team]}`, award: aw, xp }); gone.forEach((q, i) => setTimeout(() => panel?.sys?.(`${q.name} left the lobby`), 2500 + i * 1700));
@@ -211,7 +211,7 @@ function drawPlay(dt) {
     if (over.shown && over.t > over.showAt + 2.6 && mode === 'play') { results(); return; }
   } else if (cam3) {
     cam3.t += dt; if (!kc && !cam3.tried && (cam3.t > 1.15 || cam3.skip)) { cam3.tried = true; if (cam3.killer && !cam3.skip) { kc = makeReplay(cam3.killer, cam3.at - 2.3, cam3.at + 0.45); if (kc) { hud.banner(null); hud.killcam(true, 'Killcam', cam3.killer, gunName(cam3.w)); } } }
-    if (kc?.done) { kc = null; hud.killcam(false); } if (kc) rep = kc; else if (cam3.tried && !p.ready) { if (p.bot) p.ready = true; else if (!spot.deploy.on) { hud.banner(null); document.exitPointerLock?.(); window.deck?.unlock?.(); clearInput(); spot.open(m, false, () => { p.ready = true; spot.close(); clearInput(); lock(canvas); }); } }
+    if (kc?.done) { kc = null; hud.killcam(false); } if (kc) rep = kc; else if (cam3.tried && !p.ready) { if (p.bot) p.ready = true; else if (!spot.deploy.on) { hud.banner(null); release(); clearInput(); mute(); keysDown.clear(); spot.open(m, false, () => { p.ready = true; spot.close(); clearInput(); lock(canvas); }); } }
     const saver = p.helper?.alive && m.time - p.helped < 1 && m.canRevive(p) ? p.helper : null, here = saver && m.saving(p), far = saver ? Math.round(Math.hypot(saver.x - p.x, saver.z - p.z)) : 0; if (spot.deploy.on) spot.step(dt, (k) => tapped(k), saver && { name: saver.name, here, far }); if (saver && !spot.deploy.on) hud.help(here ? `${saver.name} is reviving you` : `${saver.name} is coming to revive you, ${far} m`, 500);
     if (!saver && p.ready && p.respawn > 0 && !kc) hud.help(`Back in ${Math.ceil(p.respawn)}`, 400);
   }
@@ -240,8 +240,10 @@ function loop(now) { requestAnimationFrame(loop); if (!manual && !take(now, P.se
 /* ---------- start ---------- */
 async function init() {
   const bar = boot.querySelector('i'), go = (v) => { bar.style.transform = `scaleX(${v})`; }; go(0.15); applySound(); stage.quality(P.set.quality);
-  hud.build({ pause: () => pause(true), say: typeSay, board: () => hud.board(), typing: (on) => { input.typing = on; if (on) { clearInput(); document.exitPointerLock?.(); } else if (m && mode === 'play' && !paused) lock(canvas); }, skip }); layout.apply();
-  initInput(canvas, { unlock: () => { if (mode === 'play' && !input.typing && !paused && !busy && !over && !(spot.deploy.on && cam3) && !Q.has('autoplay')) pause(true); }, key: (e) => { if (e.code === 'KeyP' && mode === 'play') pause(true); } }); document.addEventListener('padpause', () => pause(!paused)); canvas.addEventListener('click', () => { if (mode === 'play' && !paused && !(spot.deploy.on && cam3)) lock(canvas); });
+  hud.build({ pause: () => pause(true), say: typeSay, board: () => hud.board(), typing: (on) => { input.typing = on; if (on) { clearInput(); release(); } else if (m && mode === 'play' && !paused) lock(canvas); }, skip }); layout.apply();
+  const aiming = () => mode === 'play' && !input.typing && !paused && !busy && !over && !(spot.deploy.on && cam3) && !Q.has('autoplay');
+  // Losing the pointer means Esc, so pause. Not when the game let go of it, and not on a controller, which has its own pause button.
+  initInput(canvas, { unlock: (freed) => { if (!aiming()) return; if (freed) lock(canvas); else if (!pad.on) pause(true); }, key: (e) => { if ((e.code === 'KeyP' || e.code === 'Escape' && e.target.tagName !== 'INPUT') && mode === 'play') pause(true); } }); document.addEventListener('padpause', () => pause(!paused)); canvas.addEventListener('click', () => { if (mode === 'play' && !paused && !(spot.deploy.on && cam3)) lock(canvas); });
   const wake = () => { initAudio(); applySound(); if (mode !== 'play' && P.set.music) { setMusic(''); setMusic('menu'); } if (isTouch && document.fullscreenEnabled && !document.fullscreenElement && !matchMedia('(display-mode: fullscreen)').matches) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); }; wakeUp = () => { woke = true; wake(); }; if (window.deck) wakeUp(); initPad(); for (const k of ['pointerup', 'keydown']) addEventListener(k, () => { if (!woke) wakeUp(); else initAudio(); });
   document.addEventListener('visibilitychange', () => { suspend(document.hidden); if (document.hidden && mode === 'play' && !over) pause(true); lastT = performance.now(); }); canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); ctxLost = true; }); canvas.addEventListener('webglcontextrestored', () => location.reload());
   let wl; const keepOn = () => navigator.wakeLock?.request('screen').then((x) => { wl = x; }).catch(() => {}); document.addEventListener('visibilitychange', () => !document.hidden && wl && keepOn()); addEventListener('pointerup', keepOn, { once: true });

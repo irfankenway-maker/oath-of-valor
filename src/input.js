@@ -14,9 +14,11 @@ export function initInput(canvas, handlers) {
   document.addEventListener('mousemove', (e) => { if (!state.locked) return; lx += clampMove(e.movementX); ly += clampMove(e.movementY); });
   document.addEventListener('mousedown', (e) => { if (state.locked) { mouse |= 1 << e.button; if (e.button === 0) once.add('Mouse0'); } }); document.addEventListener('mouseup', (e) => { mouse &= ~(1 << e.button); }); document.addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('wheel', (e) => { if (state.locked) wheel = Math.sign(e.deltaY); }, { passive: true });
-  document.addEventListener('pointerlockchange', () => { state.locked = document.pointerLockElement === canvas; mouse = 0; if (!state.locked) handlers.unlock?.(); });
+  document.addEventListener('pointerlockchange', () => { state.locked = document.pointerLockElement === canvas; mouse = 0; if (state.locked) freed = false; else handlers.unlock?.(freed); });
   profile.set.raise ??= isTouch; if (isTouch) initTouch();
 }
+// The browser reports a lost pointer a moment later. freed tells the game letting go by itself from the player pressing Esc.
+let freed = false; export const release = () => { if (state.locked) freed = true; document.exitPointerLock?.(); };
 const clampMove = (v) => Math.max(-250, Math.min(250, v));
 export const lock = (canvas) => { if (window.deck) window.deck.lock(); else if (!isTouch) { try { const p = canvas.requestPointerLock({ unadjustedMovement: true }); p?.catch?.(() => canvas.requestPointerLock()?.catch?.(() => {})); } catch { /* needs a click */ } } };
 
