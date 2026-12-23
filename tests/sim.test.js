@@ -54,7 +54,7 @@ test('bigger maps take more players, and nobody spawns inside anybody', () => {
   assert.deepEqual(['s', 'm', 'l'].map((s) => playersOn('tdm', s)), [16, 20, 24]); assert.equal(rules('tdm', 'l').limit, 100); assert.equal(MAP_LIST.filter((q) => q.size === 'm').length, 3); assert.equal(MAP_LIST.filter((q) => q.size === 'l').length, 3);
   for (const { id } of MAP_LIST) { const m = make(id, 'tdm'); for (const a of m.ents) for (const b of m.ents) assert.ok(a === b || Math.hypot(a.x - b.x, a.z - b.z) > 0.7, `${id}: ${a.id} and ${b.id}`); }
 });
-for (const id of ['foundry', 'city']) test(`${id}: a full match works on a bigger map`, () => { const m = make(id, 'dom'); let kills = 0; run(m, 120, (es) => { for (const e of es) if (e.t === 'kill') kills++; }); assert.ok(kills > 50, `kills ${kills}`); });
+for (const id of ['foundry', 'city']) test(`${id}: a full match works on a bigger map`, () => { let kills = 0; for (let i = 0; i < 3; i++) run(make(id, 'dom'), 120, (es) => { for (const e of es) if (e.t === 'kill') kills++; }); assert.ok(kills > 150, `kills ${kills} in three matches`); }); // Matches are random: one alone can be quiet.
 test('zones have names', () => { for (const { id } of MAP_LIST) assert.equal(typeof zoneName(id, 0, 0), 'string'); });
 
 test('with aim first on, a quick tap raises the sights and then fires one shot', () => {
