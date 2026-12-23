@@ -41,6 +41,7 @@
 - The controller layout is in `src/binds.js`: one set for on foot, one for vehicles, saved in `profile.set.pad`. Read buttons in play through it, never with a fixed number, and write prompts with `btn()` in `hud.js`. Menus and the deploy screen keep fixed buttons. The Controls screen shows only while a controller is in use.
 - The frame limit (Settings, `src/pace.js`) skips screen refreshes. It can only lower the rate: a 60 Hz screen never shows more than 60.
 - Reset progress is in Settings from the home screen, not during a match or in Free Play (`resetProgress` in `src/profile.js`). It keeps the name, settings and button layout.
+- Updates: `src/update.js` tells the home screen, pause menu and HUD when a newer version is waiting. In the browser the new service worker waits for the button (or for the game to be fully closed), and pages come from the cache, so a release needs a new number in `desktop/package.json` for players to see the right version.
 - Difficulty is a button on the home screen as well as a row in Settings.
 - Free Play is a button on the home screen (`freePlay` in `src/profile.js`). It has its own save, everything unlocked, very easy opponents (`FREE` in `levels.js`), ammo that never runs out, and only the friendly chat lines in `KIND` (`personas.js`). Switching reloads the page.
 - Difficulty is in `src/sim/levels.js` (Easy to Extreme, Normal by default: the owner found 1.2 far too easy and Hard too hard, so Normal sits between). `profile.tune` shifts it a little after each match.

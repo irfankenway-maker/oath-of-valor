@@ -3,7 +3,7 @@
 // keeps working and the next start is the new version. Any failure just leaves the game as it was.
 const { app, net } = require('electron');
 const fs = require('node:fs'), path = require('node:path'), { createHash } = require('node:crypto');
-const FEED = process.env.OATH_FEED || 'https://api.github.com/repos/irfankenway-maker/oath-of-valor/releases/latest', NAME = 'Oath-of-Valor-SteamDeck.AppImage', EVERY = 3 * 3600e3;
+const FEED = process.env.OATH_FEED || 'https://api.github.com/repos/irfankenway-maker/oath-of-valor/releases/latest', NAME = 'Oath-of-Valor-SteamDeck.AppImage', EVERY = 30 * 60e3;
 const nums = (v) => v.replace(/^v/, '').split('.').map(Number), newer = (a, b) => { const x = nums(a), y = nums(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 const hashOf = (f) => new Promise((ok, no) => { const h = createHash('sha256'); fs.createReadStream(f).on('data', (d) => h.update(d)).on('end', () => ok(h.digest('hex'))).on('error', no); });
 
@@ -23,7 +23,7 @@ exports.watch = (tell) => {
       }
       if (await hashOf(part) !== sum) { fs.rmSync(part, { force: true }); tell(null); return; }
       fs.chmodSync(part, 0o755); fs.renameSync(part, file); have = version; tell({ version, ready: true });
-    } catch (e) { console.log('update:', e.message); tell(null); } finally { busy = false; }
+    } catch (e) { console.log('update:', e.message); tell(have === app.getVersion() ? null : { version: have, ready: true }); } finally { busy = false; }
   }
   setTimeout(check, 4000); setInterval(check, EVERY);
 };

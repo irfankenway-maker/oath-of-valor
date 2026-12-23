@@ -88,7 +88,7 @@ kbd { font: 700 .92em/1 "Saira Semi Condensed"; } #hints kbd, #quick kbd, #layou
 /* The Steam Deck build also runs docked on a TV, so everything grows with the screen. */
 .deck { --u: clamp(15px, 2.65vmin, 60px); }
 .pad .opts label { min-height: 2.06em; } .pad #settings { gap: .5em; } .pad #settings h2 { font-size: 2.4em; } .pad #settings .go { min-height: 2.2em; } .pad .hbtn { display: none; }
-#upd { position: absolute; right: 2.6em; top: 9.4em; font-size: .9em; text-align: right; color: var(--dim); font-weight: 600; } #upd .txt { background: var(--cream); color: var(--ink); min-height: 2.2em; }
+#upd { justify-self: end; margin: .6em 0 auto; font-size: .9em; text-align: right; color: var(--dim); font-weight: 600; } #upd button { background: var(--amber); color: var(--ink); border-radius: .35em; padding: .45em 1.1em; min-width: 17em; text-align: left; } #upd button b { display: block; font: 800 1.55em/1.05 "Saira Extra Condensed"; }
 
 /* ---------- choosing maps ---------- */
 .kits { display: grid; gap: .45em; } .vote > span { display: grid; font-size: .92em; font-weight: 600; line-height: 1.2; } .votes .vote.win:only-child { transform: none; }
@@ -122,3 +122,5 @@ body.touchy #sb:has(.two) { font-size: .95em; inset: 3% 9% auto; } #sb:has(.two)
 @media (max-height: 430px) { .kits { gap: .3em; } .kitbtn { padding: .32em .9em; } .kitbtn b { font-size: 1.25em; } .kitbtn span { font-size: .82em; } }
 body:has(#deploy:not([hidden])) #help { visibility: hidden; }
 #wipe { flex-direction: column; align-items: flex-start; justify-content: center; gap: .8em; } #wipe h2 { font-size: 3em; } #wipe p { max-width: 34em; font-size: 1.1em; line-height: 1.45; } #wipe .acts { margin-top: .6em; }
+#news { left: calc(var(--l) + 10.4em); top: calc(var(--t) + .9em); font-size: .84em; font-weight: 600; color: var(--amber); opacity: .85; text-shadow: 0 1px 3px #000; max-width: 12.2em; line-height: 1.25; transition: opacity .3s; } #news::before { content: ""; display: inline-block; width: .5em; height: .5em; margin-right: .45em; border-radius: 50%; background: var(--amber); vertical-align: .08em; } #news.full { opacity: 1; padding: .3em .5em; border-radius: .3em; background: rgba(23,26,56,.74); }
+#paused .upnow { color: var(--amber); }

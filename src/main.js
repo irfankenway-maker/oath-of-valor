@@ -18,6 +18,7 @@ import { award, loadout, profile as P, save, switchFree, freePlay } from './prof
 import { clearInput, held, initInput, isTouch, lock, press, read, state as input, touch } from './input.js';
 import { stickName } from './binds.js';
 import { take } from './pace.js';
+import { apply, onNews, watch } from './update.js';
 import { B, initPad, mute, pad, poll, rumble } from './pad.js';
 import { step as menuPad } from './ui/padnav.js';
 import { badge } from './ui/icons.js';
@@ -42,7 +43,7 @@ const me = () => ({ name: myName(), clan: '', style: 'me', level: P.level, ping:
 function menuGun() { const l = loadout(); stage.menuGun(l.primary, l.pAtt); }
 function goHome() { mode = 'menu'; m = null; people = []; bench = []; taken = new Set(); hud.show(false); spot.close(); engines([]); ambience(''); setMusic(''); setMusic(P.set.music ? 'menu' : ''); stage.setMenu(); menuGun(); scr.home(homeCb); }
 const openArmory = (back) => { mode = 'armory'; scr.armory({ gun: (g, a) => stage.menuGun(g, a), back }); };
-const homeCb = { play: () => find(), maps: () => scr.maps({ back: () => scr.home(homeCb) }), settings: () => scr.settings({ back: () => scr.home(homeCb), changed, hud: hud.show, maps: true }), armory: () => openArmory(() => { mode = 'menu'; menuGun(); scr.home(homeCb); }), quit: () => window.deck?.quit(), restart: () => window.deck?.restart(), free: switchFree };
+const homeCb = { play: () => find(), maps: () => scr.maps({ back: () => scr.home(homeCb) }), settings: () => scr.settings({ back: () => scr.home(homeCb), changed, hud: hud.show, maps: true }), armory: () => openArmory(() => { mode = 'menu'; menuGun(); scr.home(homeCb); }), quit: () => window.deck?.quit(), update: apply, free: switchFree };
 function changed(k) { applySound(); if (k === 'reset') menuGun(); if (k === 'tags') layout.apply(); if (k === 'quality' || k === 'fps') stage.quality(P.set.quality); if (k === 'music') { setMusic(''); if (P.set.music && !m) setMusic('menu'); } }
 
 let lobbyId = 0, bench = [], lastThree = [];
@@ -76,7 +77,7 @@ async function start(mapId) {
 }
 const snapAll = (a) => { const n = m.ents.length; for (let i = 0; i < n; i++) snap(m.ents[i], m, a.subarray(i * N, i * N + N)); for (const v of m.vehicles) snapVehicle(v, m, a.subarray((n + v.id) * N, (n + v.id + 1) * N)); };
 
-function pause(on) { if (!m || mode !== 'play' || on === paused) return; paused = on; input.active = !on; document.body.classList.toggle('paused', on); clearInput(); mute(); suspend(on); if (on) { document.exitPointerLock?.(); suspend(false); scr.paused({ car: !!m.player.veh, resume: () => pause(false), settings: () => scr.settings({ back: () => { paused = false; pause(true); }, changed, hud: () => {} }), layout: () => scr.arrange(() => { paused = false; pause(true); }), controls: () => scr.controls({ back: () => { paused = false; pause(true); }, car: !!m.player.veh }), leave: () => { paused = false; lobbyId++; scr.close(); fade(true).then(() => { goHome(); fade(false); }); } }); } else { scr.close(); hud.relabel(); if (!spot.deploy.on || !cam3) lock(canvas); } }
+function pause(on) { if (!m || mode !== 'play' || on === paused) return; paused = on; input.active = !on; document.body.classList.toggle('paused', on); clearInput(); mute(); suspend(on); if (on) { document.exitPointerLock?.(); suspend(false); scr.paused({ car: !!m.player.veh, resume: () => pause(false), settings: () => scr.settings({ back: () => { paused = false; pause(true); }, changed, hud: () => {} }), layout: () => scr.arrange(() => { paused = false; pause(true); }), controls: () => scr.controls({ back: () => { paused = false; pause(true); }, car: !!m.player.veh }), update: apply, leave: () => { paused = false; lobbyId++; scr.close(); fade(true).then(() => { goHome(); fade(false); }); } }); } else { scr.close(); hud.relabel(); if (!spot.deploy.on || !cam3) lock(canvas); } }
 const typeSay = (t) => { if (!m) return; const p = m.player; hud.chat(p, t, false); ui('chat'); m.chat.heard(t); };
 
 /* ---------- match events to sight and sound ---------- */
@@ -244,7 +245,7 @@ async function init() {
   document.addEventListener('visibilitychange', () => { suspend(document.hidden); if (document.hidden && mode === 'play' && !over) pause(true); lastT = performance.now(); }); canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); ctxLost = true; }); canvas.addEventListener('webglcontextrestored', () => location.reload());
   let wl; const keepOn = () => navigator.wakeLock?.request('screen').then((x) => { wl = x; }).catch(() => {}); document.addEventListener('visibilitychange', () => !document.hidden && wl && keepOn()); addEventListener('pointerup', keepOn, { once: true });
   await document.fonts?.load?.('800 20px "Saira Extra Condensed"').catch(() => {}); go(0.4); await sleep(20); const id = MAP_LIST.some((q) => q.id === (Q.get('map') || P.map)) ? Q.get('map') || P.map : 'market'; await stage.setMap(id); go(0.8); await sleep(20); if (MODES[Q.get('mode')]) P.mode = Q.get('mode'); goHome(); stage.menuFrame(0, 0.016, false); try { await stage.r.compileAsync(stage.scene, stage.cam); } catch { /* fine */ } stage.render(0); go(1); requestAnimationFrame((t) => { lastT = t; requestAnimationFrame(loop); }); await sleep(250); boot.classList.add('gone'); if (Q.has('play')) find();
-  if (!window.deck && 'serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  watch(); onNews(hud.news);
 }
 init().catch((e) => { console.error(e); boot.innerHTML = '<h1>Oath of Valor</h1><p>This device could not start the 3D graphics. Update your browser and reload.</p>'; });
 
