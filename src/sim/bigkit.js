@@ -86,7 +86,7 @@ export class BigKit extends Kit {
   // ---- trees and plants
   cypress(x, z, h = 6) { this.solid(x, 0, z, 0.5, h * 0.8, 0.5, 'wood', LOW); this.solid(x, 0.3, z, 0.95, h * 0.7, 0.95, 'wood', SIGHT); this.mesh.lathe('wood', x, 0, z, [[0.14, 0], [0.12, 0.5]], hex(0x5a4634), { sides: 6 }); this.mesh.lathe('leaf', x, 0.25, z, [[0.2, 0], [0.62, h * 0.18], [0.58, h * 0.5], [0.32, h * 0.8], [0, h]], this.tone(0x3f6136, 0.12), { sides: 8, jitter: 0.12 }); }
   pine(x, z, h = 6, snow = true) {
-    this.solid(x, 0, z, 0.45, h * 0.6, 0.45, 'wood', LOW); this.solid(x, h * 0.2, z, h * 0.3, h * 0.35, h * 0.3, 'wood', SIGHT); this.mesh.lathe('wood', x, 0, z, [[0.2, 0], [0.15, h * 0.3]], hex(0x4c3a30), { sides: 6 });
+    this.solid(x, 0, z, 0.45, h * 0.6, 0.45, 'wood', LOW); this.solid(x, h * 0.18, z, h * 0.4, h * 0.13, h * 0.4, 'wood', SIGHT); this.solid(x, h * 0.31, z, h * 0.3, h * 0.24, h * 0.3, 'wood', SIGHT); this.mesh.lathe('wood', x, 0, z, [[0.2, 0], [0.15, h * 0.3]], hex(0x4c3a30), { sides: 6 });
     for (let k = 0; k < 4; k++) { const r = h * 0.27 * (1 - k * 0.2), y = h * (0.17 + k * 0.19), g = this.tone(k % 2 ? 0x3a6350 : 0x315646, 0.1); this.mesh.lathe('leaf', x, y, z, [[r * 0.4, 0.08], [r, 0], [0, h * 0.28]], g, { sides: 8, jitter: 0.1 }); if (snow) this.mesh.lathe('snow', x, y + h * 0.045, z, [[r * 0.8, 0.02], [0, h * 0.25]], hex(0xeef4fb), { sides: 8, jitter: 0.14 }); }
   }
   tree(x, z, h = 5.5, tint = 0x5f8a3c) {

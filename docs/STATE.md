@@ -75,6 +75,8 @@
 - Gun, reload and explosion sounds are recordings: `src/sounds/pack.bin`, cut by `tools/shots.py` from the Free Firearms SFX Library (github.com/buddingmonkey/FreeFirearmsSFXLibrary, CC0 1.0, recordings by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney). The synthesised ones in `audio.js` play until the pack is read. They were measured, not listened to. The owner wants one single sound at the end of a reload, never falling in pitch.
 - How a body flinches and falls is worked out in `struck` (`main.js`) and `flinch`/`die` (`soldier.js`), from where and what it was hit by. It is only for show: the hit boxes do not move.
 - In bots-only Conquest the first team wins somewhat more often (it did before 1.10.0 too), most of all on Villa.
+- 1.10.1: until then, the cells left of a damaged wall or floor had lost their flags (`World.remove` clears them), so they were drawn but stopped nothing. Keep `P.flags`. Computer players see through `sightOf` in `match.js`, never through something that stops bullets. New things to hide behind need a SHOT or SIGHT box as big as they look.
+- Aim (`bot.js`): the hand is a damped spring, with a new error a few times a second (`AIM` scales it) that grows with flicks and with crossing speed. The owner found the enemies' aim too perfect in 1.10.0.
 
 ## Next
 - Play on a real Steam Deck and tune stick speed and aim assist.

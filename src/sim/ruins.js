@@ -23,7 +23,7 @@ export class Ruins {
     const w = this.w = map.world; this.map = map; this.parts = []; this.falling = []; this.todo = new Set(); this.out = []; this.fresh = new Set(); this.count = 0;
     for (const f of map.flags || []) if (f.y > 0.3) for (const b of w.boxes) if (Math.abs(b.y1 - f.y) < 0.1 && b.x0 < f.x + 5 && b.x1 > f.x - 5 && b.z0 < f.z + 5 && b.z1 > f.z - 5) b.keep = true; // a flag upstairs keeps its floor
     for (const b of w.boxes) if (soft(b, w)) {
-      const s = b.seg || SEG, n = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0].map((l) => Math.max(1, Math.min(60, Math.round(l / s)))), P = { id: this.parts.length, b, n, N: n[0] * n[1] * n[2], mat: b.mat, tough: TOUGH[b.mat] || STIFF, hp: null, gone: null, left: n[0] * n[1] * n[2], cells: null, touch: [] };
+      const s = b.seg || SEG, n = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0].map((l) => Math.max(1, Math.min(60, Math.round(l / s)))), P = { id: this.parts.length, b, flags: b.flags, n, N: n[0] * n[1] * n[2], mat: b.mat, tough: TOUGH[b.mat] || STIFF, hp: null, gone: null, left: n[0] * n[1] * n[2], cells: null, touch: [] };
       b.P = P; b.i = -1; this.parts.push(P);
     }
     this.touches();
@@ -73,7 +73,7 @@ export class Ruins {
     if (!list.length) return 0; this.w.dirty = true; const cells = [], per = new Map(); for (const [P, i] of list) { if (P.gone?.[i]) continue; if (!per.has(P)) per.set(P, []); per.get(P).push(i); }
     for (const [P, ids] of per) {
       const first = !P.gone; P.gone ||= new Uint8Array(P.N); for (const i of ids) { P.gone[i] = 1; P.left--; const c = this.cell(P, i); cells.push({ P, i, ...c }); }
-      if (first) { this.w.remove(P.b); P.cells = Array.from({ length: P.N }, (_, i) => { if (P.gone[i]) return null; const c = this.cell(P, i), q = this.w.add(c.x0, c.y0, c.z0, c.x1, c.y1, c.z1, P.b.mat, P.b.flags); q.P = P; q.i = i; return q; }); } else for (const i of ids) if (P.cells[i]) { this.w.remove(P.cells[i]); P.cells[i] = null; }
+      if (first) { this.w.remove(P.b); P.cells = Array.from({ length: P.N }, (_, i) => { if (P.gone[i]) return null; const c = this.cell(P, i), q = this.w.add(c.x0, c.y0, c.z0, c.x1, c.y1, c.z1, P.b.mat, P.flags); q.P = P; q.i = i; return q; }); } else for (const i of ids) if (P.cells[i]) { this.w.remove(P.cells[i]); P.cells[i] = null; }
       this.fresh.add(P); for (const q of P.holds || []) this.fresh.add(q);
     }
     if (!cells.length) return 0; this.by = by; this.count += cells.length; this.checkIn ??= 9; for (const c of cells) if (c.y0 < 8) for (const a of [c.x0, c.x1]) for (const b of [c.z0, c.z1]) this.todo.add(`${Math.floor(a / TILE)},${Math.floor(b / TILE)}`);

@@ -114,6 +114,9 @@ test('a shell opens a wall that people can then walk through, and the next match
   }
   assert.ok(done, 'found a wall to test'); assert.notEqual(w.boxes.length, before); const fresh = loadMap('station'); assert.notEqual(fresh, m.map); assert.equal(fresh.world.boxes.length, before);
 });
+test('what is left of a broken wall still stops people, bullets and eyes', () => {
+  for (const id of ['market', 'station']) { const r = new Ruins(loadMap(id)), P = r.parts.find((q) => q.N >= 9 && q.b.y0 < 0.1 && q.tough[0] < 1e8), was = P.b.flags; r.drop([[P, 0]], 0, 0, 0, null); const left = P.cells.filter(Boolean); assert.equal(left.length, P.N - 1); for (const c of left) assert.equal(c.flags, was); assert.ok(was & 7); }
+});
 test('a floor comes down when the walls under it are gone, and hurts who is below', () => {
   const m = make('station', 'tdm'); m.state = 'live'; const S = m.ruins.parts.filter((p) => p.b.y0 > 2 && p.b.y1 - p.b.y0 < 0.7).sort((a, b) => b.N - a.N)[0], b = S.b, e = m.ents[0]; Object.assign(e, { x: (b.x0 + b.x1) / 2, y: 0, z: (b.z0 + b.z1) / 2, hp: 100, alive: true, shield: 0 });
   const walls = m.ruins.parts.filter((p) => p !== S && p.b.y0 < 0.3 && p.b.y1 > 2 && p.b.x0 < b.x1 + 0.4 && p.b.x1 > b.x0 - 0.4 && p.b.z0 < b.z1 + 0.4 && p.b.z1 > b.z0 - 0.4); m.ruins.drop(walls.flatMap((p) => Array.from({ length: p.N }, (_, i) => [p, i])), b.x0, 1, b.z0, null); for (let i = 0; i < 90; i++) m.stepRuins(1 / 60); assert.ok(S.left < S.N * 0.2, `${S.left} of ${S.N} left`); assert.ok(e.hp < 100, 'hurt by the pieces');

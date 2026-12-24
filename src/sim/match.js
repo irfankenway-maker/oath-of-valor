@@ -7,7 +7,7 @@ import { Orders } from './orders.js';
 import { DOWN, Gear } from './gear.js';
 import { Bot, wrap } from './bot.js';
 import { Chatter, zoneName } from './personas.js';
-const R = Math.random, D2R = Math.PI / 180;
+const R = Math.random, D2R = Math.PI / 180, SEEN = SIGHT | SHOT;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 export const MODES = {
@@ -238,6 +238,9 @@ export class Match {
     if (!w.quiet) { this.sounds.push({ x: e.x, z: e.z, at: this.time, who: e, r: 38 }); e.pingAt = this.time; e.pingX = e.x; e.pingZ = e.z; }
     for (const [v, q] of hits) this.hurt(v, e, q.d, w.id, q.head, q.part);
   }
+
+  // Whether someone at (x, y, z) can see a person standing at (bx, by, bz): their head or their chest, and never through something a bullet can't pass either.
+  sightOf(x, y, z, bx, by, bz, eye) { return this.world.clear(x, y, z, bx, by + eye, bz, SEEN) || this.world.clear(x, y, z, bx, by + eye * 0.62, bz, SEEN); }
 
   // Bullet against world and bodies.
   trace(from, ox, oy, oz, dx, dy, dz, max) {
