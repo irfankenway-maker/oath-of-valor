@@ -1,3 +1,4 @@
+import { POOL, camoOpen, count, daily, pick, say as sayGoal } from '../src/goals.js';
 import { LIMITS, take } from '../src/pace.js';
 import { SETS, assign, fresh, repair } from '../src/binds.js';
 import test from 'node:test';
@@ -101,3 +102,52 @@ test('a teammate comes running when the player goes down', () => {
 test('every squad has a medic, and an engineer where there are vehicles', () => {
   for (const id of ['market', 'city']) { const m = make(id, 'dom'); for (const t of [0, 1]) for (const s of new Set(m.ents.filter((e) => e.team === t).map((e) => e.squad))) { const c = m.ents.filter((e) => e.team === t && e.squad === s).map((e) => e.cls); if (c.length < 3) continue; assert.ok(c.includes('support'), `${id} ${c}`); if (id === 'city') assert.ok(c.includes('engineer'), `${id} ${c}`); } }
 });
+
+/* ---------- walls that break ---------- */
+const { Ruins, BLAST } = await import('../src/sim/ruins.js');
+for (const { id } of MAP_LIST) test(`${id}: stands by itself until something breaks`, () => { const r = new Ruins(loadMap(id)); r.fresh = new Set(r.parts); r.settle(); assert.ok(r.parts.length > 100, `${r.parts.length} pieces can break`); assert.equal(r.falling.length, 0, 'nothing falls on its own'); });
+test('a shell opens a wall that people can then walk through, and the next match gets the map whole', () => {
+  const m = make('station', 'tdm'), w = m.world, before = w.boxes.length; m.state = 'live'; let done = false;
+  for (const P of m.ruins.parts.filter((q) => q.mat === 'panel' && q.b.y0 < 0.1 && q.b.y1 > 2.2 && Math.min(q.b.x1 - q.b.x0, q.b.z1 - q.b.z0) < 0.5 && Math.max(q.b.x1 - q.b.x0, q.b.z1 - q.b.z0) > 2)) {
+    const b = P.b, X = b.x1 - b.x0 > b.z1 - b.z0, x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2, at = (s) => m.map.nav.near(x + (X ? 0 : s), 0, z + (X ? s : 0)), p = at(-1.4), q = at(1.4); if (!p || !q || Math.abs(X ? p.z - z : p.x - x) > 1.8 || Math.abs(X ? q.z - z : q.x - x) > 1.8 || p.y > 0.3 || q.y > 0.3) continue;
+    const long = m.map.nav.path(p, q, 0, null, 14000)?.length || 999; if (long < 12) continue; assert.ok(!w.clear(p.x, 1.2, p.z, q.x, 1.2, q.z), 'the wall blocks the view'); m.ruins.blast(x, 1.1, z, ...BLAST.cannon); for (let i = 0; i < 120; i++) m.ruins.step(1 / 60); const a = at(-1.4), c = at(1.4), now = m.map.nav.path(a, c, 0, null, 14000)?.length; assert.ok(now < long && now < 12, `the way is ${now} steps, was ${long}`); assert.ok(w.clear(a.x, 1.2, a.z, c.x, 1.2, c.z), 'and the view is open'); done = true; break;
+  }
+  assert.ok(done, 'found a wall to test'); assert.notEqual(w.boxes.length, before); const fresh = loadMap('station'); assert.notEqual(fresh, m.map); assert.equal(fresh.world.boxes.length, before);
+});
+test('a floor comes down when the walls under it are gone, and hurts who is below', () => {
+  const m = make('station', 'tdm'); m.state = 'live'; const S = m.ruins.parts.filter((p) => p.b.y0 > 2 && p.b.y1 - p.b.y0 < 0.7).sort((a, b) => b.N - a.N)[0], b = S.b, e = m.ents[0]; Object.assign(e, { x: (b.x0 + b.x1) / 2, y: 0, z: (b.z0 + b.z1) / 2, hp: 100, alive: true, shield: 0 });
+  const walls = m.ruins.parts.filter((p) => p !== S && p.b.y0 < 0.3 && p.b.y1 > 2 && p.b.x0 < b.x1 + 0.4 && p.b.x1 > b.x0 - 0.4 && p.b.z0 < b.z1 + 0.4 && p.b.z1 > b.z0 - 0.4); m.ruins.drop(walls.flatMap((p) => Array.from({ length: p.N }, (_, i) => [p, i])), b.x0, 1, b.z0, null); for (let i = 0; i < 90; i++) m.stepRuins(1 / 60); assert.ok(S.left < S.N * 0.2, `${S.left} of ${S.N} left`); assert.ok(e.hp < 100, 'hurt by the pieces');
+});
+test('a tank drives through a wall, a scout car does not get through concrete', () => {
+  for (const [type, through] of [['tank', true], ['jeep', false]]) { const m = make('airfield', 'dom'); m.state = 'live'; m.stepDevices = () => {}; const v = m.vehicles.find((q) => q.type === type), P = m.ruins.parts.find((q) => q.mat === 'concrete' && q.b.y0 < 0.1 && q.b.y1 > 0.8 && q.b.y1 < 3 && (() => { const b = q.b, X = b.x1 - b.x0 > b.z1 - b.z0, x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2; return Math.max(b.x1 - b.x0, b.z1 - b.z0) > 2 && m.world.query(x - (X ? 1.4 : 9), 0.5, z - (X ? 9 : 1.4), x + (X ? 1.4 : 9), 2, z + (X ? 9 : 1.4)).length === 1; })()); assert.ok(P, 'a wall with room on both sides');
+    const b = P.b, X = b.x1 - b.x0 > b.z1 - b.z0, e = m.ents.find((q) => q.team === v.team); e.bot = null; m.ents.forEach((q) => { if (q !== e) q.alive = false; }); m.vehicles = [v]; Object.assign(v, { x: (b.x0 + b.x1) / 2 - (X ? 0 : 7), z: (b.z0 + b.z1) / 2 + (X ? 7 : 0), yaw: X ? 0 : -Math.PI / 2, vx: 0, vz: 0 }); m.enter(e, v, 0); for (let i = 0; i < 240; i++) { e.cmd.mz = 1; m.stepVehicles(1 / 60); m.stepRuins(1 / 60); }
+    const past = X ? v.z < b.z0 - 1 : v.x > b.x1 + 1; assert.equal(past, through, `${type} got ${past ? 'through' : 'stopped'}`); }
+});
+
+// Squad orders.
+const squad = (m) => m.squadOf(m.player), look = (p, q) => { p.yaw = Math.atan2(-(q.x - p.x), -(q.z - p.z)); p.pitch = -0.03; }, safe = (m) => { for (const e of [m.player, ...squad(m)]) e.shield = 1e9; };
+test('one press sends the squad to the flag you look at, and they take it', () => {
+  let ok = 0; for (let k = 0; k < 3; k++) { const m = make('market', 'dom', true); run(m, 5.2); const p = m.player, f = m.flags.find((q) => q.owner !== p.team && D(q, p) > 20); look(p, f); m.command(p); const o = m.orderOf(p); assert.equal(o.k, 'attack'); assert.equal(o.f, f); assert.ok(squad(m).length >= 2); safe(m); let said = 0; run(m, 40, (es) => { safe(m); for (const e of es) if (e.t === 'radio' && e.from.squad === p.squad) said++; }); assert.ok(said); if (f.owner === p.team) { ok++; assert.notEqual(m.orderOf(p)?.k, 'attack'); } } assert.ok(ok >= 2, `took ${ok} of 3`);
+});
+test('pressing again goes on to follow me, then hold here', () => {
+  const m = make('market', 'tdm', true); run(m, 5.2); const p = m.player; m.command(p); const first = m.orderOf(p).k; run(m, 0.5); m.command(p); run(m, 0.5); m.command(p); assert.ok(['attack', 'follow'].includes(first)); assert.ok(m.orderOf(p)); if (first === 'attack') { assert.equal(m.orderOf(p).k, 'defend'); assert.ok(m.orderOf(p).here); }
+});
+test('told to follow, the squad keeps up with you while you walk about', () => {
+  const ds = []; for (let k = 0; k < 3; k++) { const m = make('villa', 'dom', true); run(m, 5.2); const p = m.player, nav = m.map.nav; m.give1(p, { k: 'follow', x: p.x, y: p.y, z: p.z }); let path = null, i = 0, t = 0;
+  run(m, 70, () => { safe(m); if (!path || i >= path.length) { path = nav.path(nav.near(p.x, p.y, p.z), nav.random(), 0, null, 1e6); i = 0; } const q = path?.[i]; if (q) { const d = D(q, p) || 1e-6; if (d < 0.12) i++; else { p.x += (q.x - p.x) / d * 0.07; p.z += (q.z - p.z) / d * 0.07; p.y = q.y; } } if (++t % 60 === 0 && t > 900) for (const e of squad(m)) ds.push(D(e, p)); }); } // one walk can be an unlucky one
+  ds.sort((a, b) => a - b); assert.ok(ds[ds.length >> 1] < 22, `half of them within ${ds[ds.length >> 1]} m`);
+});
+test('no orders in Free-for-All, and an old order ends by itself', () => { let m = make('market', 'ffa', true); run(m, 5.2); m.command(m.player); assert.equal(m.orderOf(m.player), null); m = make('market', 'tdm', true); run(m, 5.2); const p = m.player; m.give1(p, { k: 'defend', here: true, x: p.x, y: p.y, z: p.z }); run(m, 125, () => { p.shield = 1e9; }); assert.ok(m.state === 'over' || !m.orderOf(p)); });
+test('a saved controller layout from before squad orders keeps every button', () => {
+  const old = fresh(); for (const s in old) delete old[s].order; assert.ok(assign(old.foot, 'jump', 7)); const r = repair(old); assert.equal(r.foot.jump, 7); assert.equal(r.foot.order, 13); old.foot.gad = 13; const q = repair(old); assert.equal(q.foot.gad, 13); assert.equal(q.foot.order, 15);
+});
+
+// Challenges and camos.
+test('a day has the same three challenges all day, one of each group, and other days differ', () => {
+  const seen = new Set(); for (let i = 1; i < 29; i++) { const day = `2027-02-${i}`, a = pick(day); assert.deepEqual(a, pick(day)); assert.deepEqual(a.map((k) => POOL[k][0]), ['gun', 'skill', 'world']); seen.add(a.join()); for (const k of a) assert.match(sayGoal(k), /\d/); } assert.ok(seen.size > 15); assert.ok(!pick('2027-02-03', 1).includes('shotgun'));
+});
+test('challenges count, pay once, and a finished day opens camos for good', () => {
+  const P = { level: 5, guns: {} }, day = '2027-01-01'; daily(P, day); P.daily.ids = ['smg', 'head', 'walls']; const kill = (w, head) => count(P, 'kill', { w, head, medals: [] }, 1, day);
+  for (let i = 0; i < 11; i++) assert.equal(kill('wasp').length, 0); kill('carbine'); assert.equal(P.daily.got.smg, 11); assert.equal(kill('wasp').length, 1); assert.equal(kill('wasp').length, 0); for (let i = 0; i < 5; i++) kill('carbine', true); assert.ok(!camoOpen(P, 'wasp', 'dawn')); const last = count(P, 'wall', {}, 99, day); assert.equal(last.length, 2); assert.equal(P.daily.owed, 2000); assert.ok(camoOpen(P, 'wasp', 'dawn')); daily(P, '2027-01-02'); assert.deepEqual(P.daily.got, {}); assert.equal(P.daily.days, 1);
+});
+test('camos open with kills by that gun only', () => { const P = { guns: { wasp: 30 } }; assert.ok(camoOpen(P, 'wasp', 'dune')); assert.ok(!camoOpen(P, 'wasp', 'gold')); assert.ok(!camoOpen(P, 'viper', 'wood')); assert.ok(camoOpen(P, 'viper', 'gold', true)); });

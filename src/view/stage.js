@@ -3,10 +3,14 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U, applyEnv, makeSky, patch } from './env.js';
 import { buildWorld } from './worldview.js';
+import { RuinView } from './ruinview.js';
 import { FX } from './fx.js';
 import { F, Soldier, lookOf } from './soldier.js';
 import { Loose, Rig, V as VR } from './garage.js';
 import { ViewModel } from './viewmodel.js';
+import { skins } from './camo.js';
+import { botCamo } from '../goals.js';
+import { gunCamo } from '../profile.js';
 import { gunParts, gunWorld, paint } from './guns.js';
 import { SHOT } from '../sim/world.js';
 import { loadMap } from '../sim/maps.js';
@@ -23,7 +27,7 @@ export class Stage {
     this.rigs = []; this.loose = new Loose(s);
     const ng = mergeGeometries([paint(new THREE.IcosahedronGeometry(0.055, 0), 0x4d6044), box(0.03, 0.05, 0.03, 0, 0.065, 0, 0xffb547)]), nm = metal(); this.nades = Array.from({ length: 8 }, () => { const m = new THREE.Mesh(ng, nm); m.visible = false; m.castShadow = true; s.add(m); return m; });
     // Showroom for the armoury: a gun in its own light, drawn over the map.
-    this.show = new THREE.Scene(); this.showCam = new THREE.PerspectiveCamera(30, 1, 0.01, 20); this.showGun = new THREE.Mesh(undefined, new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 40, specular: 0x5a5470 })); this.showSpin = new THREE.Group(); this.showSpin.add(this.showGun); this.show.add(this.showSpin); const k1 = new THREE.DirectionalLight(0xffd9a0, 8); k1.position.set(-2, 3, 3); const k2 = new THREE.DirectionalLight(0x7aa8ff, 6); k2.position.set(3, 0.5, -3); this.show.add(k1, k2, new THREE.HemisphereLight(0xb9b0ff, 0x5a4048, 4)); this.showing = ''; this.showT = 0;
+    this.show = new THREE.Scene(); this.showCam = new THREE.PerspectiveCamera(30, 1, 0.01, 20); this.showGun = new THREE.Mesh(undefined, new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 40, specular: 0x5a5470 })); this.showSkin = skins(this.showGun.material); this.showSpin = new THREE.Group(); this.showSpin.add(this.showGun); this.show.add(this.showSpin); const k1 = new THREE.DirectionalLight(0xffd9a0, 8); k1.position.set(-2, 3, 3); const k2 = new THREE.DirectionalLight(0x7aa8ff, 6); k2.position.set(3, 0.5, -3); this.show.add(k1, k2, new THREE.HemisphereLight(0xb9b0ff, 0x5a4048, 4)); this.showing = ''; this.showT = 0;
     this.resize(); addEventListener('resize', () => this.resize());
   }
   resize() { const w = innerWidth, h = innerHeight, cap = this.capPx || 1.9e6, d = Math.min(devicePixelRatio || 1, 2.5, Math.sqrt(cap / (w * h))); this.r.setPixelRatio(d * this.scale); this.r.setSize(w, h, false); for (const c of [this.cam, this.vm.cam, this.showCam]) { c.aspect = w / h; c.updateProjectionMatrix(); } }
@@ -33,7 +37,7 @@ export class Stage {
   adapt(ms, limit) { const slow = Math.max(19, limit ? 1150 / limit : 0); /* A frame rate held down on purpose is not a slow device. */ if (this.q !== 'auto' || this.fixed) return; this.avg = lerp(this.avg || 14, Math.min(Math.max(60, slow * 1.6), ms), 0.04); if (++this.held < 90) return; if (this.was && this.held < 200) { if (this.avg > this.was * 0.95) { this.tries = (this.tries || 0) + 1; if (this.tries > 1) { this.scale = 1; this.fixed = true; this.resize(); return; } } else this.tries = 0; this.was = 0; } if (this.avg > slow && this.scale > 0.55) { this.was = this.avg; this.scale = Math.max(0.55, this.scale * 0.87); this.held = 0; this.lows = (this.lows || 0) + 1; this.resize(); } else if (this.avg < 10.5 && this.scale < 1 && this.held > 600 && (this.lows || 0) < 4) { this.scale = Math.min(1, this.scale * 1.1); this.held = 0; this.resize(); } }
 
   async setMap(id) {
-    if (this.map?.id === id) return this.map; const map = loadMap(id), g = await buildWorld(map); if (this.world) { this.world.removeFromParent(); this.world.userData.dispose(); } this.world = g; this.scene.add(g); this.map = map; applyEnv(map); this.vm.light(map); this.r.toneMappingExposure = map.exposure || 1;
+    const map = loadMap(id); if (this.map === map) return map; const g = await buildWorld(map); this.ruins = new RuinView(map, g); if (this.world) { this.world.removeFromParent(); this.world.userData.dispose(); } this.world = g; this.scene.add(g); this.map = map; applyEnv(map); this.vm.light(map); this.r.toneMappingExposure = map.exposure || 1;
     const S = this.sun, { hw, hd } = map.world, d = U.uSun.value; S.color.set(map.sun.color); S.intensity = map.sun.power * Math.PI; S.position.copy(d).multiplyScalar(220); S.target.position.set(0, 0, 0);
     // Fit the shadow map to this map as the sun sees it, so bigger maps lose as little sharpness as possible.
     const px = map.size === 's' || this.q === 'low' ? 2048 : 3072; if (S.shadow.mapSize.x !== px) { S.shadow.mapSize.set(px, px); S.shadow.map?.dispose(); S.shadow.map = null; }
@@ -53,7 +57,7 @@ export class Stage {
   // Poses everyone from interpolated state. skip: the soldier whose eyes we look through.
   poseMen(m, state, t, dt, skip = -1) {
     const n = F.N, base = this.men.length; this.rigs.forEach((g, i) => g.pose(state.subarray((base + i) * n, (base + i + 1) * n), t, dt, this.fx, this.cam)); for (let i = 0; i < this.men.length; i++) {
-      const M = this.men[i], a = state.subarray(i * n, i * n + n); if (i === skip) { M.root.visible = false; continue; } const w = m.ents[i].w[a[F.cur]] || m.ents[i].w[0]; M.setGun(w.id, w.att); M.dress(m.ents[i].cls); let seat = null; if (a[F.veh] && a[F.alive]) { const v = m.vehicles[a[F.veh] - 1], S = v.D.seats[a[F.seat]], b = state.subarray((base + v.id) * n, (base + v.id + 1) * n); if (!S.open) { M.root.visible = false; continue; } seat = { yaw: S.gun ? b[VR.gy] : b[VR.yaw], pitch: b[VR.gp], own: S.own, stand: !!S.gun }; } M.pose(a, t, seat); if (!M.root.visible) continue;
+      const M = this.men[i], a = state.subarray(i * n, i * n + n); if (i === skip) { M.root.visible = false; continue; } const w = m.ents[i].w[a[F.cur]] || m.ents[i].w[0]; M.setGun(w.id, w.att, this.camoOf(m.ents[i], w)); M.dress(m.ents[i].cls); let seat = null; if (a[F.veh] && a[F.alive]) { const v = m.vehicles[a[F.veh] - 1], S = v.D.seats[a[F.seat]], b = state.subarray((base + v.id) * n, (base + v.id + 1) * n); if (!S.open) { M.root.visible = false; continue; } seat = { yaw: S.gun ? b[VR.gy] : b[VR.yaw], pitch: b[VR.gp], own: S.own, stand: !!S.gun }; } M.pose(a, t, seat); if (!M.root.visible) continue;
       if ((this.frame + i) % 9 === 0) M.sky = this.map.world.ray(a[0], a[1] + 1.9, a[2], 0, 1, 0, 12, SHOT) ? 0.62 : 1; M.u.uShade.value = lerp(M.u.uShade.value, M.sky ?? 1, Math.min(1, dt * 6)); M.u.uFlash.value = Math.max(0, M.u.uFlash.value - dt * 6);
     }
   }
@@ -63,6 +67,8 @@ export class Stage {
     this.loose.update(m, t, dt, this.fx, m.player);
   }
 
+  camoOf(e, w) { return w.camo ??= e.isPlayer ? gunCamo(w.id) : botCamo(e.name, e.level || 1, w.id); }
+
   // Menu: an operator in the sun with a long view behind.
   findView(map) {
     if (map.view) return map.view; let best = null, bs = -1e9; const w = map.world, d = map.sun.dir, L = Math.hypot(d[0], d[2]);
@@ -71,7 +77,7 @@ export class Stage {
     return (map.view = best || { x: 0, z: 0, a: 0 });
   }
   setMenu(kit = 'kestrel', cls = 'assault') { this.clearMen(); this.men = [new Soldier(this.scene, kit, lookOf(cls, 0), 0x4a4038)]; this.pose = new Float32Array(F.N); this.pose[F.alive] = 1; this.pose[F.shot] = 9; this.menuK = 0; }
-  menuGun(id, att) { if (!this.men[0]) return; this.men[0].setGun(id, att); const k = id + att.join(); if (k !== this.showing) { this.showing = k; this.showGun.geometry = gunWorld(id, att); this.showGun.position.set(0, 0, gunParts(id, att).len * 0.33); this.showT = 0; } }
+  menuGun(id, att, camo = '') { if (!this.men[0]) return; this.men[0].setGun(id, att, camo); this.showGun.material = this.showSkin(camo); const k = id + att.join(); if (k !== this.showing) { this.showing = k; this.showGun.geometry = gunWorld(id, att); this.showGun.position.set(0, 0, gunParts(id, att).len * 0.33); this.showT = 0; } }
   menuFrame(t, dt, arm) {
     const v = this.findView(this.map), p = this.pose; if (!this.men[0]) return; this.menuK = lerp(this.menuK, arm ? 1 : 0, 1 - Math.exp(-dt * 4)); const wide = innerWidth / innerHeight, k = this.menuK, a = v.a + Math.sin(t * 0.17) * 0.13 + k * 0.1, D = 2.75 - k * 0.15; p[0] = v.x; p[2] = v.z; p[F.yaw] = v.a + Math.PI + 0.42 + Math.sin(t * 0.5) * 0.04; p[F.pitch] = -0.06; this.men[0].pose(p, t); this.men[0].u.uShade.value = 1;
     const c = this.cam; c.fov = 40; c.position.set(v.x + Math.sin(a) * D, 1.36 + Math.sin(t * 0.4) * 0.02, v.z + Math.cos(a) * D); c.rotation.set(-0.01, a + 0.24 * Math.min(1, wide / 2), 0); c.updateProjectionMatrix(); this.showVm = false; this.arm = arm;

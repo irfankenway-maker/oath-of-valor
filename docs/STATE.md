@@ -69,8 +69,14 @@
 - Pressing sprint while crouched stands up and runs (`read` in `input.js`). Sprinting and then crouching still slides.
 - The spawn screen keeps every place in a fixed spot. The owner found moving buttons annoying. Keep it so.
 - Aim assist on a controller is 0.4 of full by default, with a slider (`set.pull`).
+- Since 1.10.0 nearly everything breaks (`src/sim/ruins.js`): each box is a grid of cells with a toughness by material, blasts and heavy guns take cells out, and whatever loses its support falls, hurting whoever is below. The view side is `src/view/ruinview.js`. The navigation grid is updated as walls go. Boxes marked `keep` never break; beams and railings only come down with what held them.
+- Daily challenges and gun camos are in `src/goals.js` (picked from the date and the player's level), the camo shader in `src/view/camo.js`. Free Play has every camo and no challenges.
+- Squad orders are in `src/sim/orders.js`: one button (d-pad down, Z, or the flag on touch). Look at something and press to attack or defend it; press again within three seconds for "follow me", and once more for "defend here".
+- Gun, reload and explosion sounds are recordings: `src/sounds/pack.bin`, cut by `tools/shots.py` from the Free Firearms SFX Library (github.com/buddingmonkey/FreeFirearmsSFXLibrary, CC0 1.0, recordings by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney). The synthesised ones in `audio.js` play until the pack is read. They were measured, not listened to. The owner wants one single sound at the end of a reload, never falling in pitch.
+- How a body flinches and falls is worked out in `struck` (`main.js`) and `flinch`/`die` (`soldier.js`), from where and what it was hit by. It is only for show: the hit boxes do not move.
+- In bots-only Conquest the first team wins somewhat more often (it did before 1.10.0 too), most of all on Villa.
 
 ## Next
 - Play on a real Steam Deck and tune stick speed and aim assist.
 - Play on the real phone and tune look speed, aim assist and button places.
-- Helicopters, walls that break, more weapons, daily challenges.
+- Helicopters.

@@ -28,7 +28,7 @@ export class Kit {
   // Solid box from corner coordinates.
   box(mat, x0, y0, z0, x1, y1, z1, tint, o = {}) {
     const f = o.flags ?? ALL;
-    if (f) this.world.add(x0, y0, z0, x1, y1, z1, o.sound || mat, f);
+    if (f) { const b = this.world.add(x0, y0, z0, x1, y1, z1, o.sound || mat, f); if (o.seg) b.seg = o.seg; }
     if (!o.hidden) this.mesh.box(mat, x0, y0, z0, x1, y1, z1, this.tone(tint, o.vary ?? 0.06), o);
   }
   // Same, from centre and size.
@@ -286,6 +286,10 @@ export class Kit {
     for (const [a, b, c, d] of [[-hw - 1, -hd - 1, hw + 1, -hd], [-hw - 1, hd, hw + 1, hd + 1], [-hw - 1, -hd, -hw, hd], [hw, -hd, hw + 1, hd]]) this.world.add(a, h, b, c, 14, d, 'none', SOLID);
   }
 }
+
+// Trees, and other things that would look wrong with a piece missing, never break.
+export const keep = (C, names) => { for (const n of names) { const f = C.prototype[n]; C.prototype[n] = function (...a) { const i = this.world.boxes.length, r = f.apply(this, a); for (const b of this.world.boxes.slice(i)) b.keep = true; return r; }; } };
+keep(Kit, ['palm', 'pole', 'car', 'truck', 'tank', 'rock', 'stairs']);
 
 export function finish(k, meta) {
   if (k.unused?.().length) throw new Error(`${meta.id}: nothing to leave out at ${k.unused()}`);

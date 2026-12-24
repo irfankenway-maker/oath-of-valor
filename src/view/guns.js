@@ -28,7 +28,7 @@ function bigDot(y, at, z) {
 }
 
 function rail(z0, z1, y, c = K3) { const o = [B(0.03, 0.012, z1 - z0, 0, y, (z0 + z1) / 2, c)]; for (let z = z0 + 0.02; z < z1; z += 0.035) o.push(B(0.034, 0.01, 0.014, 0, y + 0.009, z, c)); return o; }
-const irons = (y, zf, zr, h = 0.05) => [B(0.005, h, 0.008, 0, y + h / 2 - 0.003, zf, K3), B(0.026, 0.01, 0.014, 0, y + 0.005, zf, K3), B(0.012, h - 0.013, 0.012, 0, y + (h - 0.013) / 2, zr, K3), paint(new THREE.TorusGeometry(0.0125, 0.0021, 5, 16).translate(0, y + h, zr), K2), paint(new THREE.SphereGeometry(0.0042, 6, 5).translate(0, y + h - 0.001, zf + 0.004), 0xffc24a)];
+const irons = (y, zf, zr, h = 0.05) => [B(0.005, h, 0.008, 0, y + h / 2 - 0.003, zf, K3), B(0.026, 0.01, 0.014, 0, y + 0.005, zf, K3), B(0.012, h - 0.013, 0.012, 0, y + (h - 0.013) / 2, zr, K3), paint(new THREE.TorusGeometry(0.0125, 0.0021, 5, 16).translate(0, y + h, zr), K3), paint(new THREE.SphereGeometry(0.0042, 6, 5).translate(0, y + h - 0.001, zf + 0.004), 0xffc24a)];
 const grip = (c, z = 0.01) => B(0.036, 0.12, 0.05, 0, -0.095, z + 0.02, c, -0.3);
 const guard = (z = -0.055) => [B(0.012, 0.008, 0.085, 0, -0.085, z, K3), B(0.012, 0.04, 0.008, 0, -0.065, z - 0.04, K3), B(0.008, 0.03, 0.01, 0, -0.058, z + 0.01, STEEL, 0.25)];
 

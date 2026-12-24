@@ -24,6 +24,9 @@ export const SHELLS = {
   rocket: { v: 58, grav: 1.5, r: 3.8, dmg: 125, veh: 430, life: 2.4 }, thumper: { v: 34, grav: 12, r: 4.3, dmg: 118, veh: 140, life: 4 },
   cannon: { v: 105, grav: 2.5, r: 4.6, dmg: 160, veh: 340, life: 2 }, auto: { v: 120, grav: 2, r: 1.7, dmg: 48, veh: 27, life: 1.4 },
 };
+const CHEW = { wood: 0.22, fabric: 0.5, panel: 0.16, plaster: 0.13, corrugated: 0.13, tile: 0.1, brick: 0.07, sand: 0.06, concrete: 0.04 }; // what a mounted machine gun does to walls
+// What each vehicle drives straight through, by toughness, and how fast it has to hit it.
+const PLOUGH = { jeep: [62, 5], apc: [96, 3.4], tank: [999, 1.3] };
 const LINEUP = { s: [], m: ['jeep', 'jeep', 'apc'], l: ['jeep', 'jeep', 'apc', 'tank'] };
 
 // A coarse grid of where a vehicle's middle can go, with room on every side.
@@ -31,12 +34,18 @@ export class DriveNav {
   constructor(world, r) {
     this.w = world; this.r = r; const nx = this.nx = Math.floor(world.hw * 2), nz = this.nz = Math.floor(world.hd * 2), N = nx * nz; this.cost = new Float32Array(N);
     for (let k = 0; k < N; k++) {
-      const x = this.x(k), z = this.z(k); let near = Math.min(world.hw - Math.abs(x), world.hd - Math.abs(z)); const q = r + 0.7;
-      for (const b of world.query(x - q, CLIMB, z - q, x + q, 1.9, z + q, SOLID)) near = Math.min(near, Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1))); this.cost[k] = near < r ? 0 : near < q ? 1.7 : 1;
+      this.cost[k] = this.room(k);
     }
     // Keep the largest connected part.
     const id = new Int32Array(N); let best = 0, size = 0, n = 0; for (let s = 0; s < N; s++) { if (!this.cost[s] || id[s]) continue; n++; let c = 0; const q = [s]; id[s] = n; while (q.length) { const k = q.pop(); c++; this.each(k, (m) => { if (this.cost[m] && !id[m]) { id[m] = n; q.push(m); } }, 4); } if (c > size) { size = c; best = n; } }
     for (let k = 0; k < N; k++) if (id[k] !== best) this.cost[k] = 0; this.size = size; this.g = new Float32Array(N); this.from = new Int32Array(N); this.mark = new Int32Array(N); this.run = 0;
+  }
+  room(k) { const { w: world, r } = this, x = this.x(k), z = this.z(k), q = r + 0.7; let near = Math.min(world.hw - Math.abs(x), world.hd - Math.abs(z)); for (const b of world.query(x - q, CLIMB, z - q, x + q, 1.9, z + q, SOLID)) near = Math.min(near, Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1))); return near < r ? 0 : near < q ? 1.7 : 1; }
+  // Something here broke: there may be a new way through. Only places that join the part already in use count.
+  patch(x0, z0, x1, z1) {
+    const m = this.r + 0.8, i0 = clamp(Math.floor(x0 - m + this.w.hw), 0, this.nx - 1), i1 = clamp(Math.floor(x1 + m + this.w.hw), 0, this.nx - 1), j0 = clamp(Math.floor(z0 - m + this.w.hd), 0, this.nz - 1), j1 = clamp(Math.floor(z1 + m + this.w.hd), 0, this.nz - 1), born = new Map(), q = [];
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * this.nx + i, c = this.room(k); if (this.cost[k]) { this.cost[k] = c; } else if (c) born.set(k, c); }
+    for (const k of born.keys()) this.each(k, (n) => { if (this.cost[n]) q.push(k); }, 4); while (q.length) { const k = q.pop(); if (!born.has(k)) continue; this.cost[k] = born.get(k); born.delete(k); this.each(k, (n) => { if (born.has(n)) q.push(n); }, 4); }
   }
   x(k) { return -this.w.hw + (k % this.nx) + 0.5; }
   z(k) { return -this.w.hd + ((k / this.nx) | 0) + 0.5; }
@@ -126,7 +135,7 @@ export const Garage = {
     v.cd[key] = 60 / W.rpm; v.heat[key] += W.heat; if (v.heat[key] > 1) v.heat[key] = 1.0001; const sp = (W.spread || 0.25) * Math.PI / 180, a = R() * 6.283, r = Math.sqrt(R()) * sp, y = G.yaw + Math.cos(a) * r, p = G.pitch + Math.sin(a) * r, dx = -Math.sin(y) * Math.cos(p), dy = Math.sin(p), dz = -Math.cos(y) * Math.cos(p), ox = piv.x + dx * M.len, oy = piv.y + dy * M.len, oz = piv.z + dz * M.len;
     e.shots++; e.pingAt = this.time; e.pingX = v.x; e.pingZ = v.z; this.sounds.push({ x: v.x, z: v.z, at: this.time, who: e, r: 40 }); if (key === 'mg') v.mgAt = this.time; else v.shotAt = this.time;
     if (W.shell) { this.launch(W.shell, e, ox, oy, oz, dx, dy, dz); this.emit({ t: 'vshot', e, v, gun: key, x: ox, y: oy, z: oz }); if (key === 'cannon') { v.vx -= dx * 0.9; v.vz -= dz * 0.9; } return; }
-    const h = this.trace(e, ox, oy, oz, dx, dy, dz, 120); this.emit({ t: 'vshot', e, v, gun: key, x: ox, y: oy, z: oz, h }); if (h.ent) { e.hits++; this.hurt(h.ent, e, W.dmg * (h.part === 'head' ? 1.4 : 1) * clamp(1.25 - h.t / 90, 0.55, 1), 'mg', h.part === 'head'); } else if (h.veh) this.hurtVehicle(h.veh, e, W.veh * (h.veh.type === 'jeep' ? 1 : h.veh.type === 'apc' ? 0.35 : 0.1), 'mg');
+    const h = this.trace(e, ox, oy, oz, dx, dy, dz, 120); this.emit({ t: 'vshot', e, v, gun: key, x: ox, y: oy, z: oz, h }); if (h.ent) { e.hits++; this.hurt(h.ent, e, W.dmg * (h.part === 'head' ? 1.4 : 1) * clamp(1.25 - h.t / 90, 0.55, 1), 'mg', h.part === 'head'); } else if (h.veh) this.hurtVehicle(h.veh, e, W.veh * (h.veh.type === 'jeep' ? 1 : h.veh.type === 'apc' ? 0.35 : 0.1), 'mg'); else if (h.box?.P) this.ruins.hit(h.box, h.x, h.y, h.z, W.dmg * CHEW[h.mat], e);
   },
 
   launch(kind, e, x, y, z, dx, dy, dz) { const S = SHELLS[kind]; this.shells.push({ id: this.shellId = (this.shellId || 0) + 1, kind, e, x, y, z, vx: dx * S.v, vy: dy * S.v, vz: dz * S.v, t: S.life }); },
@@ -171,7 +180,9 @@ export const Garage = {
     for (let it = 0; it < 3; it++) { let any = false; for (const o of R0) {
       const x = v.x + Math.sin(v.yaw) * o, z = v.z + Math.cos(v.yaw) * o; for (const b of w.query(x - r, v.y + CLIMB, z - r, x + r, v.y + v.D.h, z + r, SOLID)) {
         const px = clamp(x, b.x0, b.x1), pz = clamp(z, b.z0, b.z1); let dx = x - px, dz = z - pz, d = Math.hypot(dx, dz), pen; if (d > r) continue;
-        if (d < 1e-4) { const q = [x - b.x0, b.x1 - x, z - b.z0, b.z1 - z], i = q.indexOf(Math.min(...q)); dx = i === 0 ? -1 : i === 1 ? 1 : 0; dz = i === 2 ? -1 : i === 3 ? 1 : 0; pen = q[i] + r; } else { dx /= d; dz /= d; pen = r - d; } if (pen < 1e-4) continue; any = true; bump = Math.max(bump, this.shove(v, o, dx, dz, pen + 0.002)); break;
+        if (d < 1e-4) { const q = [x - b.x0, b.x1 - x, z - b.z0, b.z1 - z], i = q.indexOf(Math.min(...q)); dx = i === 0 ? -1 : i === 1 ? 1 : 0; dz = i === 2 ? -1 : i === 3 ? 1 : 0; pen = q[i] + r; } else { dx /= d; dz /= d; pen = r - d; } if (pen < 1e-4) continue; any = true;
+        if (b.P && this.ruins && this.state === 'live') { const [power, sp] = PLOUGH[v.type], n = -(v.vx * dx + v.vz * dz); if (n > sp) { const X = x - dx * 0.5, Z = z - dz * 0.5; if (this.ruins.crush({ x0: X - r, y0: v.y + 0.1, z0: Z - r, x1: X + r, y1: v.y + v.D.h + 0.35, z1: Z + r }, power, v.seats[0])) { const k = 1 - 0.5 / v.D.mass; v.vx *= k; v.vz *= k; bump = Math.max(bump, 4); break; } } }
+        bump = Math.max(bump, this.shove(v, o, dx, dz, pen + 0.002)); break;
       }
     } if (!any) break; }
     for (const u of this.vehicles) { if (u === v || (!u.alive && this.time - u.deadAt > 14) || Math.hypot(u.x - v.x, u.z - v.z) > v.D.hl + u.D.hl + 0.5) continue; const U = u.round ||= this.rounds(u); for (const o of R0) for (const q of U) {

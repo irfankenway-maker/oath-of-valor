@@ -3,7 +3,7 @@ import { B, isDown, stickOf } from '../pad.js';
 import { profile as P, save } from '../profile.js';
 import { isTouch } from '../input.js';
 import { I } from './icons.js';
-const NAME = { fire: 'Fire', ads: 'Aim', jump: 'Jump', crouch: 'Crouch', nade: 'Grenade', reload: 'Reload', swap: 'Swap weapon', melee: 'Knife', map: 'Map', top: 'Score and clock', feed: 'Kill list', log: 'Chat', radio: 'Radio', ammo: 'Ammo', gad: 'Gadget', gadget: 'Gadget', use: 'Use', veh: 'Vehicle', hp: 'Health', bPause: 'Pause', bChat: 'Chat button', bBoard: 'Scoreboard button', net: 'Ping' };
+const NAME = { fire: 'Fire', ads: 'Aim', jump: 'Jump', crouch: 'Crouch', nade: 'Grenade', reload: 'Reload', swap: 'Swap weapon', melee: 'Knife', map: 'Map', top: 'Score and clock', feed: 'Kill list', log: 'Chat', radio: 'Radio', ammo: 'Ammo', gad: 'Gadget', gadget: 'Gadget', use: 'Use', veh: 'Vehicle', hp: 'Health', order: 'Squad order', bPause: 'Pause', bChat: 'Chat button', bBoard: 'Scoreboard button', net: 'Ping' };
 const KEEP = ['fire', 'bPause'], OFF = ['net', 'bBoard'], $ = (id) => document.getElementById(id), node = (k) => (isTouch && $('touch').querySelector(`[data-act="${k}"]`)) || $(k);
 const of = (k) => P.set.lay[k] || {}, off = (k) => of(k).off ?? OFF.includes(k), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const list = () => Object.keys(NAME).filter((k) => { const e = node(k); return e && e.getClientRects().length; });

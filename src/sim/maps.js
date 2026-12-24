@@ -182,7 +182,7 @@ export const MAP_LIST = [
 ];
 const cache = {};
 export function loadMap(id) {
-  if (cache[id]) return cache[id];
+  if (cache[id] && !cache[id].ruins?.count) return cache[id]; // a map with holes in it is built again for the next match
   const m = MAKERS[id](); m.size = MAP_LIST.find((q) => q.id === id).size;
   m.nav = new Nav(m.world, { x: m.spawns.a[0], z: m.spawns.a[1] });
   m.flags = m.flags.map(([x, z, y = 0], i) => { const n = m.nav.near(x, y, z); return { name: 'ABCDE'[i], x: n.x, y: n.y, z: n.z }; });

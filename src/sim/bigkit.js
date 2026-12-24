@@ -1,6 +1,6 @@
 // Larger pieces for the bigger maps: whole buildings, roofs, trains, trees, a plane, street furniture.
 import { SHOT, SIGHT, SOLID } from './world.js';
-import { ALL, Kit, LOW, hex } from './kit.js';
+import { ALL, Kit, LOW, hex, keep } from './kit.js';
 
 export class BigKit extends Kit {
   // Pitched roof. The ridge runs along `axis`; the bullet shape is a few boxes kept just inside the slopes.
@@ -150,3 +150,4 @@ export class BigKit extends Kit {
   pipe(x0, z0, x1, z1, y, r, tint) { const X = z0 === z1, L = X ? x1 - x0 : z1 - z0; this.mesh.lathe('metal', X ? (x0 + x1) / 2 : x0, y, X ? z0 : (z0 + z1) / 2, [[r, -L / 2], [r, L / 2]], hex(tint), { sides: 8, axis: X ? 'x' : 'z' }); }
   fountain(x, z, stone = 0xd6c4a2) { this.solid(x, 0, z, 3.6, 0.7, 3.6, 'concrete', LOW); this.solid(x, 0.7, z, 0.8, 1.6, 0.8, 'concrete', LOW); this.mesh.lathe('concrete', x, 0, z, [[2, 0], [2.05, 0.6], [2.05, 0.7], [1.8, 0.7], [1.75, 0.45], [0, 0.45]], hex(stone), { sides: 10 }); this.mesh.lathe('concrete', x, 0.4, z, [[0.35, 0], [0.28, 0.9], [0.9, 1.15], [0.95, 1.25], [0.3, 1.2], [0.2, 1.8], [0, 1.95]], hex(stone), { sides: 12 }); this.mesh.lathe('water', x, 0.46, z, [[1.8, 0], [0, 0.01]], hex(0x3a8b93), { sides: 16 }); }
 }
+keep(BigKit, ['cypress', 'pine', 'tree', 'planter', 'fountain', 'signal', 'loco', 'cargoPlane', 'chopper', 'fighter', 'bus']);

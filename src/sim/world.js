@@ -24,6 +24,11 @@ export class World {
     return b;
   }
 
+  remove(b) {
+    b.flags = 0; const k = this.boxes.indexOf(b); if (k >= 0) this.boxes.splice(k, 1); const [a0, a1, c0, c1] = this.range(b.x0, b.z0, b.x1, b.z1);
+    for (let i = a0; i <= a1; i++) for (let j = c0; j <= c1; j++) { const l = this.grid[j * this.nx + i], q = l.indexOf(b); if (q >= 0) l.splice(q, 1); }
+  }
+
   range(x0, z0, x1, z1) {
     const c = (v, n) => (v < 0 ? 0 : v >= n ? n - 1 : v);
     return [

@@ -4,7 +4,7 @@ import { patch } from './env.js';
 import { haloTexture } from './worldview.js';
 const MAXP = 900, TR = 90, SH = 150, DC = 150, R = Math.random, r2 = (a) => (R() - 0.5) * 2 * a;
 const M = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color(), Z = new THREE.Vector3(0, 0, 1), n = new THREE.Vector3(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
-const DUST = { brick: 0xb8745c, plaster: 0xe2c6a0, wood: 0xa67b4c, metal: 0xffc070, corrugated: 0xffc070, carpaint: 0xffc070, snow: 0xf2f6ff, sand: 0xd8b27c, ground: 0xb0a6a0, concrete: 0xbab4b4, panel: 0xd0d8e4, fabric: 0xb09a7a, glass: 0xcfe8ff };
+export const DUST = { brick: 0xb8745c, plaster: 0xe2c6a0, wood: 0xa67b4c, metal: 0xffc070, corrugated: 0xffc070, carpaint: 0xffc070, snow: 0xf2f6ff, sand: 0xd8b27c, ground: 0xb0a6a0, concrete: 0xbab4b4, panel: 0xd0d8e4, fabric: 0xb09a7a, glass: 0xcfe8ff };
 export class FX {
   constructor(scene) {
     const g = this.geo = new THREE.InstancedBufferGeometry(), p = new THREE.PlaneGeometry(1, 1); g.index = p.index; g.setAttribute('position', p.attributes.position); this.aP = new Float32Array(MAXP * 4); this.aC = new Float32Array(MAXP * 4); this.aM = new Float32Array(MAXP * 2);
@@ -29,6 +29,8 @@ export class FX {
     this.p(h.x + h.nx * 0.08, h.y + h.ny * 0.08, h.z + h.nz * 0.08, h.nx * 0.9, 0.25 + h.ny * 0.6, h.nz * 0.9, 0.16 * big, 0.95, metal ? 0x9a9aa8 : col, 0.55, 0.55);
     for (let i = 0; i < 3 * big; i++) metal ? this.p(h.x, h.y, h.z, h.nx * 3 + r2(2.4), h.ny * 3 + R() * 3, h.nz * 3 + r2(2.4), 0.05, 0, 0xffd27a, 1, 0.16 + R() * 0.24, 1, -9) : this.shard(h.x + h.nx * 0.04, h.y + h.ny * 0.04, h.z + h.nz * 0.04, h.nx * 2 + r2(1.3), 1 + R() * 2.2 + h.ny, h.nz * 2 + r2(1.3), 0.012 + R() * 0.02, col, 0.7);
   }
+  // Bullet holes go with the wall they were in.
+  unmark(cells) { let any = false; for (let i = 0; i < DC; i++) { this.dc.getMatrixAt(i, M); const x = M.elements[12], y = M.elements[13], z = M.elements[14]; if ((x || z) && cells.some((b) => x > b.x0 - 0.1 && x < b.x1 + 0.1 && y > b.y0 - 0.1 && y < b.y1 + 0.1 && z > b.z0 - 0.1 && z < b.z1 + 0.1)) { this.dc.setMatrixAt(i, ZERO); any = true; } } if (any) this.dc.instanceMatrix.needsUpdate = true; }
   blood(x, y, z, dx, dz, head) { const k = head ? 1.5 : 1; this.p(x, y, z, dx * 0.6, 0.3, dz * 0.6, 0.2 * k, 0.9, 0xc22a30, 0.6, 0.35); for (let i = 0; i < 5 * k; i++) this.shard(x, y, z, dx * 2.4 + r2(1.6), 0.6 + R() * 2.2, dz * 2.4 + r2(1.6), 0.014 + R() * 0.018, i % 2 ? 0xd8343a : 0x9e1c2a, 0.6); }
   casing(x, y, z, rx, rz, big) { this.shard(x, y, z, rx * (1.6 + R()) + r2(0.3), 1.6 + R(), rz * (1.6 + R()) + r2(0.3), big ? 0.014 : 0.0075, big ? 0xc23b2a : 0xe8b04a, 1.1, y - 1.5); }
   boom(x, y, z, r, floor = 0) {

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { patch, U } from './env.js';
 import { Mesher } from '../sim/mesh.js';
 import { hex } from '../sim/maps.js';
-const MATS = ['asphalt', 'concrete', 'brick', 'plaster', 'wood', 'corrugated', 'metal', 'panel', 'tile', 'snow', 'sand', 'fabric', 'paint', 'carpaint', 'glass', 'rubber', 'leaf', 'water', 'glow'];
+export const MATS = ['asphalt', 'concrete', 'brick', 'plaster', 'wood', 'corrugated', 'metal', 'panel', 'tile', 'snow', 'sand', 'fabric', 'paint', 'carpaint', 'glass', 'rubber', 'leaf', 'water', 'glow'];
 const VARY = { snow: 0.06, sand: 0.07, asphalt: 0.06, leaf: 0.12, plaster: 0.025, concrete: 0.05, brick: 0.03, carpaint: 0.05, metal: 0.05, fabric: 0.05, glow: 0 };
 const BUMP = { snow: 0.09, sand: 0.07 };
 const hash = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
@@ -38,7 +38,7 @@ function flatten(groups, bake, cell = 0) {
 }
 
 let worldMat;
-function material() {
+export function material() {
   if (worldMat) return worldMat;
   worldMat = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }), 'world');
   const f = worldMat.onBeforeCompile; // colours are stored as square roots to keep dark tones smooth in 8 bits
@@ -125,14 +125,17 @@ export async function buildWorld(map) {
   const group = new THREE.Group(); let bake = null;
   try { const q = await fetch(`${import.meta.env.BASE_URL}bake/${map.id}.bin`); if (q.ok) bake = new Uint8Array(await q.arrayBuffer()); } catch { /* flat light is still playable */ }
   let total = 0; for (const g of Object.values(map.mesh.groups)) total += g.p.length; if (bake && bake.length !== total) { console.warn('bake size mismatch'); bake = null; }
-  for (const g of flatten(map.mesh.groups, bake, 24)) { const mesh = new THREE.Mesh(g, material()); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh); }
+  const blocks = []; for (const g of flatten(map.mesh.groups, bake, 24)) { const mesh = new THREE.Mesh(g, material()); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh); blocks.push(mesh); }
   const back = new THREE.Mesh(backdrop(map.backdrop, map), material()); back.matrixAutoUpdate = false; group.add(back);
   // Lamp bodies and halos
   const lm = new Mesher(); for (const g of map.glows) lm.box('paint', g.x - g.w / 2, g.y - g.h / 2, g.z - g.d / 2, g.x + g.w / 2, g.y + g.h / 2, g.z + g.d / 2, hex(g.color).map((v) => Math.min(1, v * 0.7 + 0.3)), { seg: 9 });
-  if (map.glows.length) { const [g] = flatten(lm.groups, null); const mt = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); group.add(new THREE.Mesh(g, mt)); }
-  if (map.glows.length) group.add(halos(map.glows));
-  for (const s of map.signs) group.add(signMesh(s));
+  let body = null, glow = null; if (map.glows.length) { const [g] = flatten(lm.groups, null); body = g; const mt = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); group.add(new THREE.Mesh(g, mt)); }
+  if (map.glows.length) group.add(glow = halos(map.glows));
+  const signs = map.signs.map(signMesh); for (const s of signs) group.add(s);
   const w = weather(map); if (w) group.add(w);
+  // For whatever breaks (ruinview.js): the map's meshes, and how to put a lamp out.
+  const from = [0]; for (const g of map.glows) from.push(from.at(-1) + (g.y - g.h / 2 > 0.02 ? 36 : 30));
+  Object.assign(group.userData, { blocks, signs, lamps: map.glows.map((g) => ({ x: g.x, y: g.y, z: g.z })), sky: w?.userData.sky, dark(n) { const a = glow.geometry.attributes.aAt, p = body.attributes.position; a.setW(n, 0); a.needsUpdate = true; p.array.fill(0, from[n] * 3, from[n + 1] * 3); p.needsUpdate = true; } });
   group.userData.dispose = () => { group.traverse((o) => { o.geometry?.dispose(); if (o.material && o.material !== worldMat) { if (o.material.map !== halo) o.material.map?.dispose(); o.material.dispose(); } }); };
   return group;
 }
@@ -142,6 +145,7 @@ function weather(map) {
   const n = { rain: 1500, snow: 1300, dust: 260 }[map.weather]; if (!n) return null;
   const S = map.size === 's' ? 64 : 128, data = new Uint8Array(S * S * 4), { hw, hd } = map.world; // height map of roofs
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const x = (i + 0.5) / S * hw * 2 - hw, z = (j + 0.5) / S * hd * 2 - hd, h = map.world.ray(x, 13.9, z, 0, -1, 0, 14, 2); data[(j * S + i) * 4] = h ? Math.max(0, (13.9 - h.t) / 14 * 255) : 0; data[(j * S + i) * 4 + 3] = 255; }
+  const sky = (cells) => { let any = false; for (const c of cells) if (c.y1 > 2) for (let j = Math.floor((c.z0 + hd) / hd / 2 * S); j <= (c.z1 + hd) / hd / 2 * S; j++) for (let i = Math.floor((c.x0 + hw) / hw / 2 * S); i <= (c.x1 + hw) / hw / 2 * S; i++) { if (i < 0 || j < 0 || i >= S || j >= S) continue; const x = (i + 0.5) / S * hw * 2 - hw, z = (j + 0.5) / S * hd * 2 - hd, h = map.world.ray(x, 13.9, z, 0, -1, 0, 14, 2); data[(j * S + i) * 4] = h ? Math.max(0, (13.9 - h.t) / 14 * 255) : 0; any = true; } if (any) tex.needsUpdate = true; };
   const tex = new THREE.DataTexture(data, S, S); tex.needsUpdate = true;
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const a = new Float32Array(n * 4); for (let i = 0; i < a.length; i++) a[i] = Math.random(); g.setAttribute('aS', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n;
   const cfg = { rain: [15, 0.007, 0.55, '1.0', 'vec3(0.75,0.8,1.0)', 0.34], snow: [1.3, 0.022, 0.044, '0.0', 'vec3(1.0)', 0.9], dust: [-0.12, 0.018, 0.036, '0.0', 'vec3(1.0,0.86,0.6)', 0.5] }[map.weather];
@@ -152,11 +156,19 @@ function weather(map) {
         vec3 d = p - cameraPosition; float l = length(d); vA = ${cfg[5].toFixed(2)} * smoothstep(13.0, 7.0, l) * smoothstep(0.5, 1.6, l) * (1.0 - inside * step(p.y, roof - 0.1)); vQ = position.xy;
         ${cfg[3] === '1.0' ? `vec3 side = normalize(cross(d, vec3(0.0, 1.0, 0.0))); p += side * position.x * ${cfg[1]} + vec3(0.02, 1.0, 0.0) * position.y * ${cfg[2]}; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);` : `vec4 q = viewMatrix * vec4(p, 1.0); q.xy += (position.xy - vec2(0.0, 0.5)) * vec2(1.0, 2.0) * ${cfg[1]} * (0.6 + aS.w); gl_Position = projectionMatrix * q;`} }`,
     fragmentShader: `varying float vA; varying vec2 vQ; void main(){ ${cfg[3] === '1.0' ? 'float k = 1.0;' : 'float k = 1.0 - smoothstep(0.5, 1.0, length(vec2(vQ.x, vQ.y * 2.0 - 1.0)));'} if (vA * k < 0.01) discard; gl_FragColor = vec4(${cfg[4]}, vA * k); }` });
-  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6; return mesh;
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.userData.sky = sky; return mesh;
 }
 
 // Plan view for the minimap: 8 pixels per metre.
 export function minimapImage(map) {
   const { hw, hd } = map.world, k = 8, c = document.createElement('canvas'); c.width = hw * 2 * k; c.height = hd * 2 * k; const x = c.getContext('2d'); x.fillStyle = 'rgba(233,226,208,.17)'; x.fillRect(0, 0, c.width, c.height);
   for (const b of [...map.world.boxes].sort((p, q) => p.y1 - q.y1)) { if (b.mat === 'ground' || b.mat === 'none' || b.y0 > 2 || b.y1 < 0.6) continue; x.fillStyle = b.y1 > 1.5 ? 'rgba(242,236,220,.9)' : 'rgba(242,236,220,.42)'; x.fillRect((b.x0 + hw) * k, (b.z0 + hd) * k, Math.max(2, (b.x1 - b.x0) * k), Math.max(2, (b.z1 - b.z0) * k)); } return c;
+}
+// Paints the parts of that picture again where something broke.
+export function minimapPatch(map, c, cells) {
+  const { hw, hd } = map.world, k = 8, x = c.getContext('2d'), seen = new Set(); for (const q of cells) {
+    if (q.y0 > 2) continue; const i0 = Math.floor((q.x0 + hw) * k) - 1, j0 = Math.floor((q.z0 + hd) * k) - 1, w = Math.ceil((q.x1 - q.x0) * k) + 2, h = Math.ceil((q.z1 - q.z0) * k) + 2, id = i0 * 9999 + j0; if (seen.has(id)) continue; seen.add(id);
+    x.save(); x.beginPath(); x.rect(i0, j0, w, h); x.clip(); x.clearRect(i0, j0, w, h); x.fillStyle = 'rgba(233,226,208,.17)'; x.fillRect(i0, j0, w, h);
+    for (const b of [...map.world.query(q.x0 - 0.2, 0, q.z0 - 0.2, q.x1 + 0.2, 4, q.z1 + 0.2)].sort((a, b) => a.y1 - b.y1)) { if (b.mat === 'ground' || b.mat === 'none' || b.y0 > 2 || b.y1 < 0.6) continue; x.fillStyle = b.y1 > 1.5 ? 'rgba(242,236,220,.9)' : 'rgba(242,236,220,.42)'; x.fillRect((b.x0 + hw) * k, (b.z0 + hd) * k, Math.max(2, (b.x1 - b.x0) * k), Math.max(2, (b.z1 - b.z0) * k)); } x.restore();
+  }
 }

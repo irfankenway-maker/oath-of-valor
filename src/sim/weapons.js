@@ -95,5 +95,5 @@ export const xpFor = (lvl) => 700 + (lvl - 1) * 190;
 export const RANKS = ['Recruit', 'Private', 'Corporal', 'Sergeant', 'Staff Sergeant', 'Master Sergeant', 'Warrant Officer', 'Lieutenant', 'Captain', 'Major', 'Colonel', 'Brigadier', 'General', 'Commander'];
 export const rankName = (lvl) => RANKS[Math.min(RANKS.length - 1, Math.floor((lvl - 1) / 3))];
 // What a kill was made with, for the kill list.
-const OTHER = { frag: 'Grenade', knife: 'Knife', fall: 'Fall', cannon: 'Tank gun', auto: 'Autocannon', mg: 'Machine gun', ram: 'Run over', wreck: 'Wreck' };
+const OTHER = { frag: 'Grenade', knife: 'Knife', fall: 'Fall', cannon: 'Tank gun', auto: 'Autocannon', mg: 'Machine gun', ram: 'Run over', wreck: 'Wreck', rubble: 'Falling rubble' };
 export const killName = (w) => (WEAPONS[w] || TOOLS[w])?.name || OTHER[w] || w;

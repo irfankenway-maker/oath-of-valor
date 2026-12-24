@@ -14,7 +14,7 @@ export class Bot {
   }
   reset() {
     this.path = null; this.i = 0; this.goal = null; this.target = null; this.seen = 0; this.lostAt = -9; this.think = R() * 0.2; this.err = this.err0; this.ex = R() * 9; this.ey = R() * 9; this.hold = 0; this.fireT = 0; this.pause = 0;
-    this.strafe = R() < 0.5 ? 1 : -1; this.strafeT = 0; this.last = null; this.stuck = 0; this.px = this.e.x; this.pz = this.e.z; this.seed = R() * 100; this.lookY = null; this.nadeT = 4 + R() * 12; this.duty = null; this.prey = null; this.lob = null; this.preyT = 1; this.kind = R(); this.rideT = 0; this.inV = null; this.cover = null; this.foe = null; this.watch = null; this.low = false; this.hunt = null; this.nest = null;
+    this.strafe = R() < 0.5 ? 1 : -1; this.strafeT = 0; this.last = null; this.stuck = 0; this.px = this.e.x; this.pz = this.e.z; this.seed = R() * 100; this.lookY = null; this.nadeT = 4 + R() * 12; this.duty = null; this.prey = null; this.lob = null; this.preyT = 1; this.kind = R(); this.rideT = 0; this.inV = null; this.cover = null; this.foe = null; this.watch = null; this.low = false; this.hunt = null; this.nest = null; this.hole = this.wall = null; this.breachT = 0;
   }
 
   goto(x, y, z, max = 14000) {
@@ -32,7 +32,7 @@ export class Bot {
   pickGoal() {
     const { m, e, p } = this, nav = m.map.nav; this.seed = R() * 100; this.objective = null; if (this.job()) return true;
     // Snipers and people who like to sit still take a roof or a tower when one is near enough, and watch the long views from there.
-    const roofs = m.map.perches; if (roofs?.length && R() < (e.cls === 'recon' ? 0.55 : p.camper ? 0.35 : 0.05)) { let b = null, bs = 60; for (let i = 0; i < 10; i++) { const n = roofs[(R() * roofs.length) | 0], d = Math.hypot(n.x - e.x, n.z - e.z) + (m.ents.some((o) => o !== e && o.alive && Math.hypot(o.x - n.x, o.z - n.z) < 4) ? 40 : 0); if (d < bs) { bs = d; b = n; } } if (b && this.goto(b.x, b.y, b.z)) { this.hold = 9 + R() * 12; return true; } }
+    const roofs = m.map.perches; if (roofs?.length && R() < (e.cls === 'recon' ? 0.55 : p.camper ? 0.35 : 0.05)) { let b = null, bs = 60; for (let i = 0; i < 10; i++) { const n = roofs[(R() * roofs.length) | 0], d = (n.dead ? 99 : 0) + Math.hypot(n.x - e.x, n.z - e.z) + (m.ents.some((o) => o !== e && o.alive && Math.hypot(o.x - n.x, o.z - n.z) < 4) ? 40 : 0); if (d < bs) { bs = d; b = n; } } if (b && this.goto(b.x, b.y, b.z)) { this.hold = 9 + R() * 12; return true; } }
     if (m.mode === 'dom') {
       let best = null, bs = -1e9;
       for (const f of m.flags) {
@@ -86,7 +86,7 @@ export class Bot {
       if (m.time - (best.spotT || -9) > 1.5) { best.spotT = m.time; m.intel.push({ x: best.x, y: best.y, z: best.z, at: m.time, who: best, team: e.team }); }
       this.mob = best.isPlayer && m.ents.filter((o) => o !== e && o.bot?.target === best && o.alive && Math.hypot(o.x - best.x, o.z - best.z) < bs).length > 1;
     } else if (this.target) {
-      const l = this.target; this.target = null;
+      const l = this.target; this.target = null; if (l.alive && this.last) this.breach(this.last);
       if (l.alive && this.last && e.hp > 45 && R() < this.p.aggro) { this.goto(this.last.x, this.last.y, this.last.z); this.hold = 0.3; } else if (!l.alive) { this.pause = R() * 0.35; }
     }
     if (!this.target && m.time - e.hurtAt < 0.4 && e.lastHitBy != null) { // turn toward whoever is shooting
@@ -101,7 +101,7 @@ export class Bot {
     if (m.state !== 'live') { if (m.state === 'count') e.yaw += Math.sin(m.time * 0.7 + this.seed) * dt * 0.3; return; }
     if ((this.think -= dt) <= 0) { this.think = 0.11 + R() * 0.05; if (!e.veh || e.veh.D.seats[e.seat].own) { this.look(); this.lookVehicles(); this.findDuty(); this.gear(c); } }
     if (e.veh) { this.crewStep(dt, c); if (!e.veh || !e.veh.D.seats[e.seat].own) return; }
-    const t = this.target, w = e.w[e.cur];
+    const t0 = this.target, go = e.squad === undefined ? 0 : this.pressOn(t0), t = go === 2 ? null : t0, w = e.w[e.cur];
 
     let wantYaw = e.yaw, wantPitch = 0, turn = this.turn;
     if (!e.veh && this.shootLauncher(dt, c)) { wantYaw = this.wy; wantPitch = this.wp; turn *= 1.4; if (t) { if ((this.strafeT -= dt) < 0) { this.strafeT = 0.6 + R() * 0.8; this.strafe *= -1; } c.mx = this.strafe * 0.7; this.edge(c); } }
@@ -130,7 +130,7 @@ export class Bot {
       if ((this.strafeT -= dt) < 0) { this.strafeT = 0.35 + R() * 0.8; this.strafe = R() < 0.25 ? 0 : R() < 0.5 ? 1 : -1; this.duck = R() < 0.18 * this.s; this.adv = (d > w.range[1] * 0.8 && w.range[0] < 16) || (d > w.range[1] * 0.85 && !w.scope && !this.p.camper) ? 1 : d < 5 ? -0.4 : (R() - 0.4) * this.p.aggro; if (R() < 0.06 * this.s && d < 14) c.jump = true; }
       const crowd = this.crowd > 2 && this.s > 0.3, low = (e.hp < 38 && this.p.aggro < 0.85) || (crowd && e.hp < 75); // outnumbered or nearly down: break off
       if ((low || (w.ammo === 0 && w.left > 0)) && !this.cover) this.findCover(t);
-      if (e.veh) { /* sitting */ } else if (this.cover) this.follow(dt, c); else { c.mx = this.strafe; c.mz = low ? -0.7 : this.adv || 0; c.crouch = this.duck; this.edge(c); }
+      if (e.veh) { /* sitting */ } else if (go && !low) { this.cover = null; c.ads = d > 14; if (!this.path || this.i >= this.path.length) { if (m.pathAt !== m.tick) this.pickGoal(); } else this.follow(dt, c); } else if (this.cover) this.follow(dt, c); else { c.mx = this.strafe; c.mz = low ? -0.7 : this.adv || 0; c.crouch = this.duck; this.edge(c); }
       if (w.ammo === 0) { if (e.cur === 0 && e.w[1].ammo > 0 && d < 16) c.swap = 1; else c.reload = true; }
     } else {
       this.seen = 0; this.fireT = 0; if (!this.path) this.cover = null;

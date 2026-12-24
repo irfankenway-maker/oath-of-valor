@@ -2,6 +2,8 @@
 import { World, moveBody, SHOT, SIGHT } from './world.js';
 import { CLASSES, SECONDARIES, WEAPONS, buildWeapon, canAttach, classOf } from './weapons.js';
 import { Garage } from './vehicles.js';
+import { BLAST, Ruins } from './ruins.js';
+import { Orders } from './orders.js';
 import { DOWN, Gear } from './gear.js';
 import { Bot, wrap } from './bot.js';
 import { Chatter, zoneName } from './personas.js';
@@ -27,7 +29,7 @@ export class Match {
   constructor({ map, mode, players, loadout, ease = 1, soft = 1, flip = false, boost = null, kind = false }) {
     this.boost = boost; // armour: share of damage that reaches the player. dmg: what the player's hits are multiplied by. Ammo and gadgets never run out.
     this.soft = soft; this.sp = flip ? [map.spawns.b, map.spawns.a] : [map.spawns.a, map.spawns.b];
-    this.map = map; this.world = map.world; this.mode = mode; this.cfg = rules(mode, map.size); this.reach = Math.max(map.world.hw, map.world.hd); this.ease = ease;
+    this.map = map; this.world = map.world; this.ruins = map.ruins ||= new Ruins(map); this.mode = mode; this.cfg = rules(mode, map.size); this.reach = Math.max(map.world.hw, map.world.hd); this.ease = ease;
     this.time = 0; this.clock = this.cfg.time; this.state = 'count'; this.count = 5; this.score = [0, 0]; this.events = []; this.intel = []; this.sounds = []; this.nades = []; this.devices = []; this.firstBlood = false; this.calloutT = 0; this.tick = 0; this.leadTeam = -1; this.leadT = 0;
     this.ents = players.map((q, id) => this.spawnEnt(q, id, loadout));
     this.player = this.ents.find((e) => e.isPlayer);
@@ -144,7 +146,7 @@ export class Match {
     }
     this.separate(); this.stepVehicles(dt); if (this.vehicles.length) this.pushOut();
     if (this.state !== 'live') return;
-    this.stepNades(dt); if (this.state === 'over') return; this.stepShells(dt); if (this.state === 'over') return; this.stepDevices(dt); if (this.mode === 'dom') this.stepFlags(dt);
+    this.stepNades(dt); if (this.state === 'over') return; this.stepShells(dt); if (this.state === 'over') return; this.stepDevices(dt); this.stepRuins(dt); this.stepOrders(dt); if (this.state === 'over') return; if (this.mode === 'dom') this.stepFlags(dt);
     if (this.intel.length > 40) this.intel.splice(0, 20); this.sounds = this.sounds.filter((s) => this.time - s.at < 0.4);
     if ((this.leadT += dt) > 45 && this.mode !== 'ffa') { this.leadT = 0; const d = this.score[0] - this.score[1], t = d > 0 ? 0 : 1; if (Math.abs(d) > this.cfg.limit * 0.12) this.emit({ t: 'lead', team: t, up: R() < 0.5 }); }
   }
@@ -228,18 +230,18 @@ export class Match {
       const a = R() * 6.283, r = Math.sqrt(R()) * spread, yaw = e.yaw + e.ry + Math.cos(a) * r, pit = clamp(e.pitch + e.rp + Math.sin(a) * r, -1.5, 1.5);
       const dx = -Math.sin(yaw) * Math.cos(pit), dy = Math.sin(pit), dz = -Math.cos(yaw) * Math.cos(pit);
       const h = this.trace(e, ox, oy, oz, dx, dy, dz, 220); ends.push(h);
-      if (h.ent) { any = true; const f = clamp((h.t - w.range[0]) / (w.range[1] - w.range[0]), 0, 1), dmg = (w.dmg[0] + (w.dmg[1] - w.dmg[0]) * f) * (h.part === 'head' ? w.head : h.part === 'legs' ? 0.9 : 1), q = hits.get(h.ent) || { d: 0, head: false }; q.d += dmg; q.head ||= h.part === 'head'; hits.set(h.ent, q); } else if (h.veh && (h.veh.D.armor || w.pierce)) this.hurtVehicle(h.veh, e, w.pierce || w.dmg[1] * h.veh.D.armor, w.id);
+      if (h.ent) { any = true; const f = clamp((h.t - w.range[0]) / (w.range[1] - w.range[0]), 0, 1), dmg = (w.dmg[0] + (w.dmg[1] - w.dmg[0]) * f) * (h.part === 'head' ? w.head : h.part === 'legs' ? 0.9 : 1), q = hits.get(h.ent) || { d: 0, head: false }; q.d += dmg; q.head ||= h.part === 'head'; q.part = h.part; hits.set(h.ent, q); } else if (h.veh && (h.veh.D.armor || w.pierce)) this.hurtVehicle(h.veh, e, w.pierce || w.dmg[1] * h.veh.D.armor, w.id); else if (h.box?.P) this.ruins.bullet(h.box, h.x, h.y, h.z, w.pierce ? w.dmg[0] * 4 : w.dmg[0], e);
     }
     if (any) e.hits++;
     const g = e.isPlayer ? 1 - e.ads * 0.15 : 1; e.rp = Math.min(0.32, e.rp + w.kick[0] * D2R * g * (0.85 + R() * 0.3)); e.ry += (R() - 0.5) * 2 * w.kick[1] * D2R * g;
     this.emit({ t: 'shot', e, w, ends });
     if (!w.quiet) { this.sounds.push({ x: e.x, z: e.z, at: this.time, who: e, r: 38 }); e.pingAt = this.time; e.pingX = e.x; e.pingZ = e.z; }
-    for (const [v, q] of hits) this.hurt(v, e, q.d, w.id, q.head);
+    for (const [v, q] of hits) this.hurt(v, e, q.d, w.id, q.head, q.part);
   }
 
   // Bullet against world and bodies.
   trace(from, ox, oy, oz, dx, dy, dz, max) {
-    const h = this.world.ray(ox, oy, oz, dx, dy, dz, max, SHOT); let t = h ? h.t : max, ent = null, part = null; const out = { nx: h ? h.nx : 0, ny: h ? h.ny : 0, nz: h ? h.nz : 0, mat: h ? h.box.mat : null }; let veh = null;
+    const h = this.world.ray(ox, oy, oz, dx, dy, dz, max, SHOT); let t = h ? h.t : max, ent = null, part = null; const box = h ? h.box : null, out = { nx: h ? h.nx : 0, ny: h ? h.ny : 0, nz: h ? h.nz : 0, mat: h ? h.box.mat : null }; let veh = null;
     if (this.vehicles.length) { const q = this.rayVehicles(from, ox, oy, oz, dx, dy, dz, t); if (q) { t = q.t; veh = q.veh; out.nx = q.nx; out.ny = q.ny; out.nz = q.nz; out.mat = 'carpaint'; } }
     for (const v of this.ents) {
       if (v === from || (v.veh && !v.veh.D.seats[v.seat].open) || (from && from.veh && v.veh === from.veh) || !v.alive || (from && this.friends(from, v))) continue;
@@ -252,7 +254,7 @@ export class Match {
       const q = Math.max(0, (B - Math.sqrt(disc)) / A); if (q >= t || B < 0) continue; const y = oy + dy * q - v.y;
       if (y > 0 && y < v.eye - 0.12) { t = q; ent = v; part = y < v.eye * 0.45 ? 'legs' : 'body'; }
     }
-    return { ...out, t, ent, part, veh: ent ? null : veh, x: ox + dx * t, y: oy + dy * t, z: oz + dz * t, sky: !h && !ent && !veh };
+    return { ...out, box: ent || veh ? null : box, t, ent, part, veh: ent ? null : veh, x: ox + dx * t, y: oy + dy * t, z: oz + dz * t, sky: !h && !ent && !veh };
   }
 
   melee(e) {
@@ -260,13 +262,13 @@ export class Match {
     this.emit({ t: 'melee', e, hit: !!v }); if (v) { if (e.isPlayer) e.yaw = Math.atan2(-(v.x - e.x), -(v.z - e.z)); this.hurt(v, e, 135, 'knife'); }
   }
 
-  hurt(v, a, dmg, w, head = false) {
+  hurt(v, a, dmg, w, head = false, part = '', from = null) { // part and from (where a blast was) only shape how they flinch and fall
     if (!v.alive || v.shield > 0 || this.state !== 'live') return;
     if (a && a !== v && this.friends(a, v)) return;
     if (v.veh && w !== 'wreck' && !v.veh.D.seats[v.seat].open) return;
     if (this.boost) dmg *= (v.isPlayer ? this.boost.armour : 1) * (a?.isPlayer && v !== a ? this.boost.dmg : 1);
     v.hp -= dmg; v.hurtAt = this.time; if (a) { v.lastHitBy = a.id; v.damage.set(a.id, (v.damage.get(a.id) || 0) + dmg); }
-    this.emit({ t: 'hit', v, a, dmg, head, dead: v.hp <= 0, w });
+    this.emit({ t: 'hit', v, a, dmg, head, dead: v.hp <= 0, w, part: head ? 'head' : part, from });
     if (v.hp <= 0) this.kill(v, a, w, head); else if (R() < 0.05) this.callout(v, 'hit');
   }
 
@@ -315,8 +317,9 @@ export class Match {
     for (const v of this.ents) {
       if (!v.alive || (v.veh && !v.veh.D.seats[v.seat].open) || (v !== by && this.friends(v, by))) continue; const d = Math.hypot(v.x - x, v.y + 0.9 - y, v.z - z); if (d > r) continue;
       if (!this.world.clear(x, y, z, v.x, v.y + 1, v.z, SHOT) && !this.world.clear(x, y, z, v.x, v.y + v.eye, v.z, SHOT)) continue;
-      this.hurt(v, by, dmg * (1 - (d / r) ** 1.4) * (v === by ? 0.6 : 1), w); if (this.state === 'over') return;
+      this.hurt(v, by, dmg * (1 - (d / r) ** 1.4) * (v === by ? 0.6 : 1), w, false, 'blast', { x, z }); if (this.state === 'over') return;
     }
+    const B = BLAST[w]; if (B) this.ruins.blast(x, y, z, B[0], B[1], by); // cover shields people from this one, and is then gone
     if (veh) for (const v of this.vehicles) { if (!v.alive || v === skip || v === by.veh) continue; const d = Math.max(0, this.gap(v, x, z)); if (d < r * 0.8 && Math.abs(v.y + 0.8 - y) < r && this.world.clear(x, y, z, v.x, v.y + 1.4, v.z, SHOT)) this.hurtVehicle(v, by, veh * (1 - d / r), w); if (this.state === 'over') return; }
   }
 
@@ -335,6 +338,12 @@ export class Match {
     const n = [0, 0]; for (const f of this.flags) if (f.owner >= 0) n[f.owner]++; const lead = n[0] - n[1]; if (!lead) return; this.pt = (this.pt || 0) + dt * Math.abs(lead) * 3 / this.flags.length; if (this.pt >= 5) { this.pt = 0; const t = lead > 0 ? 1 : 0; if (--this.score[t] <= 0) this.end(); }
   }
 
+  // Walls that broke, and what then comes down. Falling pieces hurt whoever is under them, by the same rules as any other weapon.
+  stepRuins(dt) {
+    this.ruins.step(dt, (cells, by) => { for (const e of this.ents) { if (!e.alive || (e.veh && !e.veh.D.seats[e.seat].open)) continue; let n = 0; for (const c of cells) if (e.x > c.x0 - 0.25 && e.x < c.x1 + 0.25 && e.z > c.z0 - 0.25 && e.z < c.z1 + 0.25 && c.y0 > e.y + 0.7 && c.y0 < e.y + 7) n++; if (n) this.hurt(e, by && by !== e && !this.friends(by, e) ? by : null, Math.min(70, 26 + n * 9), 'rubble'); if (this.state === 'over') return; } });
+    const out = this.ruins.drain(); for (const ev of out) this.emit(ev); if (out.length) for (const d of this.devices) if (d.y > 0.2) { const h = this.world.ray(d.x, d.y + 0.3, d.z, 0, -1, 0, 12, SHOT); if (h && h.t > 0.4) d.y += 0.3 - h.t; }
+  }
+
   separate() {
     const es = this.ents; for (let i = 0; i < es.length; i++) for (let j = i + 1; j < es.length; j++) {
       const a = es[i], b = es[j]; if (!a.alive || !b.alive || a.veh || b.veh || Math.abs(a.y - b.y) > 1.5) continue; let dx = b.x - a.x, dz = b.z - a.z; const d = Math.hypot(dx, dz); if (d > 0.62) continue;
@@ -346,5 +355,5 @@ export class Match {
   won(e) { if (this.mode === 'ffa') return this.ranking().indexOf(e) < 3; return this.score[e.team] > this.score[1 - e.team]; }
   end() { if (this.state === 'over') return; this.state = 'over'; this.emit({ t: 'over', draw: this.mode !== 'ffa' && this.score[0] === this.score[1] }); }
 }
-Object.assign(Match.prototype, Garage, Gear);
+Object.assign(Match.prototype, Garage, Gear, Orders);
 export { DOWN };

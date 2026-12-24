@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { patch } from './env.js';
 import { paint, gunWorld, gunParts } from './guns.js';
+import { skins } from './camo.js';
 const PEL = 0, CH = 1, HD = 2, TL = 3, SL = 4, TR = 5, SR = 6;
 const PIV = [[0, 0.95, 0], [0, 1.04, 0], [0, 1.5, 0], [0.1, 0.92, 0], [0.105, 0.5, 0], [-0.1, 0.92, 0], [-0.105, 0.5, 0]];
 const PAR = [-1, 0, 1, 0, 3, 0, 5];
@@ -73,7 +74,7 @@ function bodyGeo(kit, look) {
   }
   const g = mergeGeometries(o); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.6); return (geos[key] = g);
 }
-const gunMat = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'plain'); gunMat.emissive.set(0x0b0c12);
+const gunMat = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'plain'); gunMat.emissive.set(0x0b0c12); const gunSkin = skins(gunMat);
 const wrapA = (a) => { a = (a + Math.PI) % 6.283185; return a < 0 ? a + Math.PI : a - Math.PI; }, lerp = (a, b, t) => a + (b - a) * t, smooth = (t) => t * t * (3 - 2 * t);
 
 export class Soldier {
@@ -84,12 +85,23 @@ export class Soldier {
     this.gun = new THREE.Mesh(gunWorld('carbine'), gunMat); this.gun.castShadow = true; this.bones[CH].add(this.gun); this.gid = ''; this.fall = Math.random() * 6.283; this.kit = kit; this.look = look; this.lean = 0; scene.add(this.root); this.muzzle = new THREE.Vector3(); this.off = 0;
   }
   dress(cls) { if (!cls || cls === this.look.cls) return; this.look = lookOf(cls, this.look.n); this.mesh.geometry = bodyGeo(this.kit, this.look); } // someone may pick another class when they come back
-  setGun(id, att) { const k = id + att.join(); if (k === this.gid) return; this.gid = k; this.gun.geometry = gunWorld(id, att); this.len = gunParts(id, att).len; }
+  setGun(id, att, camo = '') { const k = id + att.join() + camo; if (k === this.gid) return; this.gun.material = gunSkin(camo); this.gid = k; this.gun.geometry = gunWorld(id, att); this.len = gunParts(id, att).len; }
+  // Someone was hit. dx, dz: the way the shot was going; power: 0..1; part: head, body, legs or blast.
+  flinch(dx, dz, power, part, t) { const s = Math.sin(this.yaw || 0), c = Math.cos(this.yaw || 0); this.fl = { at: t, back: dx * s + dz * c, side: dx * c - dz * s, p: Math.min(1, power), part }; }
+  // And this is how they go down, worked out once. run: { x, z } their speed; room(dx, dz): how much is free that way; low(x, z): the ground there.
+  die(dx, dz, power, part, yaw, run, x, z, room, low) {
+    const sp = Math.hypot(run.x, run.z), blast = part === 'blast', heavy = !blast && power > 0.75, r = Math.random; let kind = blast ? 'thrown' : heavy ? 'knocked' : part === 'legs' ? 'trip' : sp > 4.5 ? 'trip' : part === 'head' ? (r() < 0.6 ? 'drop' : 'knocked') : r() < 0.45 ? 'fold' : r() < 0.5 ? 'spin' : 'knocked';
+    if (kind === 'trip' && sp > 1) { dx = dx * 0.4 + run.x / sp; dz = dz * 0.4 + run.z / sp; } else if (kind === 'drop' || kind === 'fold') { const a = (kind === 'fold' ? 0 : (r() - 0.5) * 3) + yaw + (r() - 0.5) * 0.7; if (kind === 'fold') { dx = -Math.sin(a); dz = -Math.cos(a); } else { dx = Math.sin(a); dz = Math.cos(a); } }
+    const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; let best = room(dx, dz); if (best < 1.9) { const X = dx, Z = dz; for (const a of [0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 3.14]) { const x1 = X * Math.cos(a) - Z * Math.sin(a), z1 = X * Math.sin(a) + Z * Math.cos(a), q = room(x1, z1); if (q > best + 0.1) { best = q; dx = x1; dz = z1; } if (best >= 1.9) break; } } // beside a wall: fall along it, not into it
+    const far = Math.min(Math.max(0, best - 1.8), { thrown: 0.7 + power * 0.8, knocked: 0.35 + power * 0.45, trip: 0.3 + sp * 0.09, spin: 0.25, fold: 0.15, drop: 0.05 }[kind]);
+    const back = dx * Math.sin(yaw) + dz * Math.cos(yaw) > (kind === 'spin' ? 0.6 : -0.15) ? 1 : -1, end = Math.atan2(dx * back, dz * back) + (r() - 0.5) * 0.7; // the head goes the way of the push, and the body turns so that it lands on its back or its front
+    this.go = { kind, back, turn: wrapA(end - yaw), x: dx * far, z: dz * far, up: blast ? 0.3 + power * 0.75 : 0, wait: kind === 'fold' ? 0.42 : kind === 'drop' ? 0.12 : 0, time: { thrown: 0.62, knocked: 0.42, trip: 0.46, spin: 0.6, fold: 0.5, drop: 0.5 }[kind], roll: (r() - 0.5) * 0.36, legs: [r() * 0.7, r() * 0.9, r() * 0.5, r() * 0.9], head: (r() - 0.5) * 1.4, low: low(x + dx * far, z + dz * far) }; this.gy = null;
+  }
   // seat: how someone sits in a vehicle, { yaw, own, stand }, or nothing when on foot.
   pose(a, t, seat = null) {
     this.gun.visible = !seat || !!seat.own; if (seat && a[F.alive]) { this.sit(a, t, seat); return; }
     const B = this.bones, dead = !a[F.alive], cr = a[F.crouch]; this.root.visible = !(dead && a[F.dead] > 6); if (!this.root.visible) return;
-    this.root.position.set(a[0], a[1], a[2]); this.root.rotation.set(0, a[3], 0, 'YXZ');
+    this.root.position.set(a[0], a[1], a[2]); this.root.rotation.set(0, this.yaw = a[3], 0, 'YXZ');
     const sp = Math.hypot(a[F.vf], a[F.vs]), run = Math.min(1, sp / 6.4), ph = a[F.dist] * (a[F.sprint] ? 2.75 : 3.5), fw = sp > 0.3 ? a[F.vf] / sp : 0, sd = sp > 0.3 ? a[F.vs] / sp : 0, amp = dead ? 0 : Math.min(1, sp / 3) * (a[F.sprint] ? 0.95 : 0.55 + run * 0.15);
     B[PEL].position.y = 0.95 - cr * 0.4 + (dead ? 0 : Math.abs(Math.cos(ph)) * 0.05 * Math.min(1, sp / 3) + Math.sin(t * 1.7 + this.fall) * 0.004); B[PEL].rotation.set(0, sd * 0.35 * Math.min(1, sp / 3) * (fw < -0.2 ? -1 : 1) * -1, 0); B[PEL].position.z = cr * 0.06;
     for (const [T, S, o] of [[TL, SL, 0], [TR, SR, Math.PI]]) {
@@ -101,11 +113,13 @@ export class Soldier {
     const kick = Math.max(0, 1 - a[F.shot] / 0.09), rl = a[F.reload], rw = rl > 0 ? Math.sin(Math.min(1, rl * 1.15) * Math.PI) : 0, sq = a[F.sprint] * (rl > 0 ? 0 : 1); this.off = lerp(this.off, sq, 0.2);
     const pit = dead ? 0 : a[F.pitch]; B[CH].rotation.set(pit * 0.75 - (a[F.sprint] ? 0.28 : 0.06 + cr * 0.1) + kick * 0.03, -B[PEL].rotation.y + Math.sin(ph) * 0.09 * run, 0, 'YXZ'); B[HD].rotation.set(pit * 0.25 + (a[F.sprint] ? 0.2 : 0.05), 0, a[F.ads] * 0.14 * (1 - this.off), 'YXZ');
     const g = this.gun, m = a[F.melee] > 0.3 ? 1 : 0; g.position.set(0.115 - this.off * 0.03, 0.3 + a[F.ads] * 0.035 - this.off * 0.06, -0.27 + kick * 0.045 - m * 0.18); g.rotation.set(0.04 - this.off * 0.55 + rw * 0.45, this.off * 0.75 + m * 0.8, rw * 0.5); g.scale.setScalar(1.08);
-    if (dead) {
-      const d = a[F.dead], k = smooth(Math.min(1, d / 0.55)), b = d > 0.55 ? Math.sin(Math.min(1, (d - 0.55) / 0.22) * Math.PI) * 0.06 : 0, back = Math.cos(this.fall) >= -0.2 ? 1 : -1;
-      this.root.rotation.set(back * (1.5 * k - b), a[3] + Math.sin(this.fall) * 0.8 * k, Math.sin(this.fall * 3) * 0.2 * k, 'YXZ'); this.root.position.y = a[1] + Math.sin(k * Math.PI) * 0.06 + 0.13 * k - Math.max(0, d - 4.6) * 0.5;
-      B[TL].rotation.x = -back * 0.35 * k; B[SL].rotation.x = -0.75 * k; B[TR].rotation.x = -back * 0.1 * k; B[SR].rotation.x = -0.3 * k; B[HD].rotation.x = back * 0.35 * k; B[HD].rotation.y = 0.5 * k; g.position.set(0.3 * k + 0.115, 0.3 - 0.1 * k, -0.27 - 0.15 * k); g.rotation.set(0.2, 0.9 * k, 1.2 * k);
-    }
+    const f = this.fl, q = f && !dead ? t - f.at : 9; if (q >= 0 && q < 0.42) { const e = q < 0.05 ? q / 0.05 : (1 - (q - 0.05) / 0.37) ** 2, p = e * (0.6 + f.p * 0.9), head = f.part === 'head', legs = f.part === 'legs'; B[CH].rotation.x += f.back * p * (legs ? -0.12 : 0.26); B[CH].rotation.z -= f.side * p * 0.24; B[CH].rotation.y += f.side * p * 0.3; B[HD].rotation.x += f.back * p * (head ? 0.55 : -0.18); B[HD].rotation.z -= f.side * p * (head ? 0.5 : -0.12); g.rotation.x -= p * 0.22; if (legs || f.p > 0.45) { const k = p * (legs ? 1 : 0.6); B[PEL].position.y -= k * 0.11; B[TL].rotation.x += k * 0.5; B[SL].rotation.x -= k * 0.8; B[TR].rotation.x += k * 0.3; B[SR].rotation.x -= k * 0.7; } }
+    if (!dead) { this.gy = null; return; }
+    const d = a[F.dead], D = this.go ||= { kind: 'knocked', back: 1, turn: 0, x: 0, z: 0, up: 0, wait: 0, time: 0.5, roll: 0.1, legs: [0.3, 0.4, 0.1, 0.3], head: 0.5, low: a[1] }, k0 = Math.min(1, Math.max(0, d - D.wait) / D.time), k = D.kind === 'thrown' ? smooth(k0) : k0 * k0 * (1.6 - 0.6 * k0), done = D.wait + D.time, b = d > done ? Math.sin(Math.min(1, (d - done) / 0.2) * Math.PI) * (D.kind === 'thrown' ? 0.09 : 0.05) : 0, u = Math.min(1, d / (done + 0.12)), sl = 1 - (1 - u) ** 2, buckle = D.wait || D.kind === 'trip' ? Math.sin(Math.min(1, d / (D.wait + 0.16)) * 1.571) * (1 - k * 0.8) : k * (1 - k) * 1.2;
+    if (this.gy === null || d < this.was) { this.gy = a[1]; this.vy = 0; } const dt = Math.min(0.05, Math.max(0, d - (this.was || 0))); this.was = d; if (this.gy > D.low + 0.01) { this.vy += 15 * dt; this.gy = Math.max(D.low, this.gy - this.vy * dt); } else this.vy = 0; // off a ledge, or the floor went
+    const up = D.up * 4 * k0 * (1 - k0); this.root.rotation.set(D.back * (1.5 * k - b), a[3] + D.turn * (D.kind === 'spin' ? smooth(k0) : Math.min(1, k * 1.3)), D.roll * k, 'YXZ'); this.root.position.set(a[0] + D.x * sl, this.gy + up + 0.13 * k - Math.max(0, d - 4.6) * 0.5, a[2] + D.z * sl);
+    const L = D.legs, fly = D.up ? Math.sin(d * 13) * (1 - k0) * 0.6 : 0, kneel = buckle * (D.kind === 'trip' ? 0.6 : 1); B[PEL].position.y = 0.95 - cr * 0.4 * (1 - k) - kneel * 0.44; B[PEL].rotation.y = 0; B[TL].rotation.set(kneel * 0.25 + (D.back > 0 ? L[0] : -L[0] * 0.2) * k + fly, 0, 0.16 * k); B[SL].rotation.x = -kneel * 1.65 - L[1] * k * (D.back > 0 ? 1 : 0.35); B[TR].rotation.set(-kneel * 0.05 + (D.back > 0 ? L[2] : -L[2] * 0.2) * k - fly, 0, -0.14 * k); B[SR].rotation.x = -kneel * 1.5 - L[3] * k * (D.back > 0 ? 1 : 0.35);
+    B[CH].rotation.set((D.kind === 'fold' || D.kind === 'drop' ? -0.55 * buckle : D.back * 0.35 * k0 * (1 - k)) + D.back * 0.04 * k, D.kind === 'spin' ? D.turn * 0.4 * k0 * (1 - k0) : 0, 0, 'YXZ'); B[HD].rotation.set(D.back * 0.3 * k - buckle * 0.35, D.head * k, 0, 'YXZ'); g.position.set(0.3 * k + 0.115, 0.3 - 0.1 * k, -0.27 - (D.back > 0 ? 0.02 : 0.15) * k); g.rotation.set(0.2 - buckle * 0.5, 0.9 * k, 1.2 * k);
   }
   sit(a, t, q) {
     const B = this.bones, st = q.stand, bob = Math.sin(t * 9 + this.fall) * 0.006; this.root.visible = true; this.root.position.set(a[0], a[1], a[2]); this.root.rotation.set(0, q.yaw, 0, 'YXZ'); B[PEL].position.y = (st ? 0.8 : 0.42) + bob; B[PEL].position.z = st ? 0.05 : 0.02; B[PEL].rotation.set(0, 0, 0);
