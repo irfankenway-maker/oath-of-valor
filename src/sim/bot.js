@@ -6,7 +6,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const wrap = (a) => { a = (a + Math.PI) % (Math.PI * 2); return a < 0 ? a + Math.PI : a - Math.PI; };
 const lerp = (a, b, t) => a + (b - a) * t, bell = () => R() + R() + R() - 1.5; // about -1.5 to 1.5, mostly near 0
 
-const AIM = 1.7; // how far off each correction lands, as a share of their error
+const AIM = 1.15; // how far off each correction lands, as a share of their error
 
 export class Bot {
   constructor(m, e) {
@@ -109,15 +109,15 @@ export class Bot {
     else if (t && !(this.duty?.k === 'revive' && Math.hypot(this.duty.o.x - e.x, this.duty.o.z - e.z) < (this.duty.o.isPlayer ? 26 : 9) && Math.hypot(t.x - e.x, t.z - e.z) > (this.duty.o.isPlayer ? 10 : 13))) {
       this.duty = null; const d = Math.hypot(t.x - e.x, t.z - e.z), lead = 0.03;
       // They aim like people. A change of direction fools them for a moment. The hand flicks near the target, a bit past it or short of it, and then corrects a few times a second; the faster things move, the rougher each correction, and it trails behind.
-      // Against the player also: being hit shakes them, and when several shoot at once only the nearest two have a steady hand.
-      const slack = t.isPlayer ? m.soft : 1, q = Math.min(1, dt / (t.isPlayer ? 0.18 + 0.18 * slack : 0.2)); this.tvx += (t.vx - this.tvx) * q; this.tvz += (t.vz - this.tvz) * q; const late = t.isPlayer ? 0.14 * slack : 0.08, sway = t.isPlayer ? slack * (m.time - e.hurtAt < 0.5 ? 1.5 : 1) * (this.mob ? 1.45 : 1) : 1;
+      // Against the player also: being hit shakes them, and when several shoot at once only the nearest two have a steady hand. The rest also fire less often.
+      const slack = t.isPlayer ? m.soft : 1, q = Math.min(1, dt / (t.isPlayer ? 0.18 + 0.18 * slack : 0.2)); this.tvx += (t.vx - this.tvx) * q; this.tvz += (t.vz - this.tvz) * q; const late = t.isPlayer ? 0.11 * slack : 0.08, sway = t.isPlayer ? slack * (m.time - e.hurtAt < 0.5 ? 1.5 : 1) * (this.mob ? 1.6 : 1) : 1;
       const ty = t.y + (this.head ? t.eye + 0.02 : t.eye * 0.74), tx = t.x + t.vx * lead + (late ? (this.tvx - t.vx) * late : 0), tz = t.z + t.vz * lead + (late ? (this.tvz - t.vz) * late : 0);
       this.err += (this.err1 * (1 + Math.hypot(t.vx, t.vz) * 0.13 + Math.hypot(e.vx, e.vz) * 0.06) - this.err) * Math.min(1, dt * this.settle);
       const far = this.err / (1 + Math.max(0, d - 18) / (t.isPlayer ? 38 + 60 * m.soft : 38)); // people take more care over a long shot
       wantYaw = Math.atan2(-(tx - e.x), -(tz - e.z)); wantPitch = Math.atan2(ty - (e.y + e.eye), d) - e.rp * lerp(0.3, 0.75, this.s);
       if ((this.aimT -= dt) <= 0) {
-        const jump = Math.min(0.7, Math.abs(wrap(wantYaw - e.yaw))), across = ((t.vx - e.vx) * (t.z - e.z) - (t.vz - e.vz) * (t.x - e.x)) / Math.max(9, d * d), rough = far * AIM * sway + jump * 0.09 + Math.min(1.2, Math.abs(across)) * 0.035 * slack; // across: how fast they cross the view, in radians a second
-        this.aimX = bell() * rough + clamp(across, -1.2, 1.2) * -0.02 * slack; this.aimY = bell() * rough * 0.6; this.aimT = (0.15 + R() * 0.26) * lerp(1.25, 0.8, this.s);
+        const jump = Math.min(0.7, Math.abs(wrap(wantYaw - e.yaw))), across = ((t.vx - e.vx) * (t.z - e.z) - (t.vz - e.vz) * (t.x - e.x)) / Math.max(9, d * d), rough = far * AIM * sway + jump * 0.06 + Math.min(1.2, Math.abs(across)) * 0.02 * slack; // across: how fast they cross the view, in radians a second
+        this.aimX = bell() * rough + clamp(across, -1.2, 1.2) * -0.012 * slack; this.aimY = bell() * rough * 0.6; this.aimT = (0.15 + R() * 0.26) * lerp(1.25, 0.8, this.s);
       }
       this.offX += (this.aimX - this.offX) * Math.min(1, dt * 10); this.offY += (this.aimY - this.offY) * Math.min(1, dt * 10); wantYaw += this.offX; wantPitch += this.offY;
       turn *= 1.5; this.seen -= dt;
@@ -126,9 +126,9 @@ export class Bot {
       const max = w.pellets ? 17 : w.slot === 1 ? 32 : Math.min(100, w.range[1] * 1.15);
       if (this.seen < 0 && off < 0.05 + 0.5 / Math.max(2, d) && d < max && m.time - this.lostAt < 0.35 && (!w.scope || e.ads > 0.9)) {
         this.fireT -= dt;
-        if (w.auto) { // bursts get shorter with distance
-          if (this.fireT < -this.burst) { this.fireT = d < 12 ? 0.08 + R() * 0.12 : 0.16 + R() * 0.3; this.burst = d < 12 ? 0.7 + R() * 1.1 : 0.2 + R() * 0.45; } c.fire = this.fireT <= 0;
-        } else if (this.fireT <= 0) { c.fire = true; this.fireT = w.burst ? 0.42 : Math.max(60 / w.rpm, 0.13 + R() * 0.16) + (w.scope ? 0.25 : 0); }
+        const rest = this.mob ? 1 + 1.6 * m.soft : 1; if (w.auto) { // bursts get shorter with distance
+          if (this.fireT < -this.burst) { this.fireT = (d < 12 ? 0.08 + R() * 0.12 : 0.16 + R() * 0.3) * rest; this.burst = d < 12 ? 0.7 + R() * 1.1 : 0.2 + R() * 0.45; } c.fire = this.fireT <= 0;
+        } else if (this.fireT <= 0) { c.fire = true; this.fireT = w.burst ? 0.42 : Math.max(60 / w.rpm, (0.13 + R() * 0.16) * rest) + (w.scope ? 0.25 : 0); }
       }
       if (d < 1.9 && this.seen < 0 && R() < dt * 5) c.melee = true;
       if (e.cur === 2 && e.swapT <= 0) c.swap = 0;

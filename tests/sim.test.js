@@ -85,6 +85,23 @@ test('controller layout: any action goes to any button or stick, and nothing is 
   const f = fresh().foot; assert.deepEqual(assign(f, 'jump', 1), ['crouch']); assert.equal(f.crouch, 0); assert.equal(assign(f, 'jump', 16), null); assert.deepEqual(assign(f, 'move', 'RS'), ['look']); assign(f, 'move', 'DP'); assert.equal(f.gad, 23); assert.ok(assign(f, 'fire', 20));
   assert.deepEqual(repair({ foot: { jump: 1 } }), fresh()); assert.deepEqual(repair(undefined), fresh());
 });
+// A Steam Deck with its own limit on: the browser goes on ticking at one rate while the screen runs at another, with room for two waiting pictures between them.
+const deck = ({ ticks = 90, screen = 60, limit = 60, told = true, probe = false, gpu = () => 6, sec = 60, off = 0, work = 6, nth = 1, room = 2 }) => { // nth: the Deck lets a new picture through at every nth refresh only
+  const p = new Pacer(), out = [], V = nth * 1000 / screen; let q = [], t = 1000, last = 0, seed = 7, game = 0; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; if (told) p.hz = screen;
+  for (let i = 0; i < sec * ticks; i++) { t += 1000 / ticks; const now = t + (rnd() - 0.5) * 1.4; q = q.filter((x) => x > now); if (probe && i % 1800 === 90 && !p.panel) p.probe(); if (q.length >= room) continue; const d = p.step(now, limit, work); if (!d) continue; game += d; last = Math.max(last + V, off + Math.ceil((now + gpu(rnd) - off) / V) * V); q.push(last); out.push({ now, show: last, d, game }); }
+  const o = out.slice(out.length / 6 | 0), a = o[0], z = o.at(-1), held = o.slice(1).map((x, i) => Math.round((x.show - o[i].show) / V)); const shake = Math.sqrt(o.slice(1).reduce((x, y, i) => x + (y.d - (y.show - o[i].show)) ** 2, 0) / held.length); return { p, held, shake, d: o.map((x) => x.d), rate: 1000 * held.length / (z.show - a.show), clock: (z.game - a.game) / (z.now - a.now) };
+};
+test('60 in the game and 60 on the Deck is an even 60, though the browser still ticks at 90', () => {
+  for (const how of [{ told: true }, { told: false, probe: true }]) for (const off of [0, 4, 9, 13]) for (const limit of [60, 0, 90]) { const r = deck({ ...how, off, limit }); assert.ok(r.rate > 59.7, `${r.rate}`); assert.ok(r.held.filter((x) => x !== 1).length <= 5); assert.ok(Math.max(...r.d) - Math.min(...r.d) < 0.01); assert.ok(Math.abs(r.clock - 1) < 0.003); assert.deepEqual(r.p.shown(60), { hz: 60, rate: 60 }); }
+  for (const [ticks, screen, limit, rate] of [[90, 90, 60, 45], [60, 60, 60, 60], [90, 80, 40, 40], [90, 72, 0, 72], [90, 45, 60, 45], [60, 90, 45, 45]]) { const r = deck({ ticks, screen, limit }); assert.ok(Math.abs(r.rate - rate) < 0.6, `${ticks} ticks on ${screen}, limit ${limit}: ${r.rate}`); }
+  for (const [screen, nth] of [[80, 1], [90, 1], [80, 2], [90, 2], [90, 3]]) for (const limit of [0, 60, 90]) { const r = deck({ screen, nth, limit }); assert.ok(r.shake < (nth === 1 ? 5 : 1.5), `Deck at ${screen / nth}, game ${limit}: steps are ${r.shake} ms off`); assert.ok(Math.abs(r.clock - 1) < 0.01); } // the Deck's limit at 40, 45 and 30
+  for (const screen of [66, 72, 80]) { const r = deck({ screen }); assert.ok(r.held.filter((x) => x !== 1).length < r.held.length * 0.03, `${screen}: ${r.rate}`); assert.ok(Math.abs(r.p.shown(60).rate - screen) < 1); }
+  assert.ok(deck({ room: 1 }).rate > 46); // even with no room for a waiting picture it beats every second refresh
+  { const p = new Pacer(); p.probe(); p.hz = 80; let t = 1e3; for (let i = 0; i < 200; i++) p.step(t += i % 2 ? 22 : 11, 60, 5); assert.equal(p.panel, 12.5); }
+  { const r = deck({ screen: 90, told: false, probe: true }); assert.ok(Math.abs(r.rate - 45) < 1.5); assert.equal(r.p.shown(60).rate, 45); } // nothing outside holds it back
+  { const p = new Pacer(); let t = 1e3, n = 0; const run = (sec) => { n = 0; for (let i = 0; i < sec * 90; i++) if (p.step(t += 1000 / 90, 60, 5)) n++; return n / sec; }; run(3); assert.ok(Math.abs(run(5) - 45) < 1); p.hz = 60; assert.ok(Math.abs(run(5) - 60) < 1); p.hz = 90; assert.ok(Math.abs(run(5) - 45) < 1); } // the limit changed in the Deck's menu mid game
+});
+
 // Plays refresh times to the pacer. Returns the times it drew, and the steps it moved the game by.
 const paced = (times, f) => { const p = new Pacer(), at = [], by = []; for (const t of times) { const d = p.step(t, f); if (d) { at.push(t); by.push(d); } } return { p, at, by }; };
 const gaps = (a) => a.slice(1).map((x, i) => x - a[i]);

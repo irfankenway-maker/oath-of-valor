@@ -1,6 +1,6 @@
 // The Steam Deck and Linux build: one full-screen window around the same game, with its files inside.
 const { app, BrowserWindow, Menu, ipcMain, net, powerSaveBlocker, protocol, session } = require('electron');
-const update = require('./update.cjs'), { dress } = require('./art.cjs'), path = require('node:path'), { pathToFileURL } = require('node:url');
+const update = require('./update.cjs'), { dress } = require('./art.cjs'), { watchScreen } = require('./screen.cjs'), path = require('node:path'), { pathToFileURL } = require('node:url');
 const ROOT = path.join(__dirname, 'app'), HOME = 'game://play/', window_ = process.argv.includes('--window');
 // Gamescope and the desktop both serve X11. The Deck's graphics driver is fine, so never fall back to software for being "unknown".
 for (const [k, v] of [['ozone-platform', 'x11'], ['ignore-gpu-blocklist'], ['enable-gpu-rasterization'], ['autoplay-policy', 'no-user-gesture-required'], ['disable-renderer-backgrounding'], ['disable-component-update'], ['force-device-scale-factor', '1']]) app.commandLine.appendSwitch(k, v);
@@ -16,6 +16,7 @@ app.whenReady().then(() => {
   ipcMain.on('lock', () => w.webContents.executeJavaScript("document.getElementById('gl').requestPointerLock()?.catch?.(() => {}); 0", true).catch(() => {}));
   ipcMain.on('quit', () => app.quit()); ipcMain.on('restart', update.restart);
   let news = null; update.watch((u) => { news = u; if (!w.isDestroyed()) w.webContents.send('update', u); }); w.webContents.on('did-finish-load', () => news && w.webContents.send('update', news)); // switching Free Play reloads the page
+  let hz = 0; watchScreen((x) => { hz = x; if (!w.isDestroyed()) w.webContents.send('screen', x); }); w.webContents.on('did-finish-load', () => hz && w.webContents.send('screen', hz)); // the screen's true rate, for the frame pacing
   w.webContents.on('render-process-gone', (_, d) => { if (d.reason !== 'clean-exit') w.reload(); });
   w.loadURL(HOME + (process.env.OATH_QUERY || ''));
   dress({ pictures: path.join(__dirname, 'art'), word: 'oathofvalor', data: app.getPath('userData') });   // its own pictures in the Steam library

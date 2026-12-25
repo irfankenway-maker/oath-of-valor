@@ -47,7 +47,7 @@ const openArmory = (back) => { mode = 'armory'; scr.armory({ gun: (g, a, c) => s
 const homeCb = { play: () => find(), maps: () => scr.maps({ back: () => scr.home(homeCb) }), settings: () => scr.settings({ back: () => scr.home(homeCb), changed, hud: hud.show, maps: true }), armory: () => openArmory(() => { mode = 'menu'; menuGun(); scr.home(homeCb); }), quit: () => window.deck?.quit(), update: apply, free: switchFree, daily: () => scr.daily({ back: () => scr.home(homeCb) }) };
 // Something that may count towards today's challenges.
 function goal(what, ev, n) { if (freePlay || autoplay) return; for (const g of count(P, what, ev, n)) { save(); hud.medal(g.all ? g.text : `Challenge done: ${g.text}`, med(g.all ? 40 : 25)); hud.xp(g.xp, g.all ? 'All three challenges' : 'Challenge'); ui('earn'); } }
-function changed(k) { applySound(); if (k === 'reset') menuGun(); if (k === 'tags') layout.apply(); if (k === 'quality' || k === 'fps') stage.quality(P.set.quality); if (k === 'music') { setMusic(''); if (P.set.music && !m) setMusic('menu'); } }
+function changed(k) { applySound(); if (k === 'fps') { frame.ask = 1000; frame.asked = 0; } if (k === 'reset') menuGun(); if (k === 'tags') layout.apply(); if (k === 'quality' || k === 'fps') stage.quality(P.set.quality); if (k === 'music') { setMusic(''); if (P.set.music && !m) setMusic('menu'); } }
 
 let lobbyId = 0, bench = [], lastThree = [];
 // Three different maps to vote on: not the one just played, and as few repeats from the last vote as possible.
@@ -73,7 +73,7 @@ async function start(mapId) {
   const half = (people.length + 1) / 2, pool = [...people].sort((a, b) => b.skill - a.skill), a = [], b = []; pool.forEach((p, i) => ((i % 4 === 0 || i % 4 === 3) && a.length < half ? b.length < half ? b : a : a.length < half - 1 ? a : b).push(p));
   const players = [{ p: me(), isPlayer: true, team: 0 }, ...a.map((p) => ({ p, team: 0 })), ...b.map((p) => ({ p, team: 1 }))]; while (players.filter((q) => q.team === 0).length > half) players[players.findLastIndex((q) => q.team === 0)].team = 1;
   const side = md === 'ffa' ? undefined : 0, lv = freePlay ? setFree(players, side) : setLevel(P.set.level, P.tune, players, side); m = new Match({ map, mode: md, players, flip, boost: lv.boost, kind: freePlay, ease: lv.ease * (isTouch ? 1.08 : pad.on ? 1.05 : 1), soft: lv.soft * (isTouch ? 1.06 : pad.on ? 1.04 : 1), loadout: { ...l, pAtt: [...l.pAtt], sAtt: [...l.sAtt] } });
-  m.player.tapHold = isTouch; stage.setMatch(m); killsBy = {}; rec = []; kc = null; cam3 = null; over = null; endT = 0; later = []; chainAt = -9; panel = null; acc = 0; cur = new Float32Array((m.ents.length + m.vehicles.length) * N); snapAll(cur); prev = cur.slice(); view = cur.slice(); hud.reset(m, plan = minimapImage(map)); hud.show(true); clearInput(); input.active = true; mode = 'play'; paused = false; lit = 1;
+  m.player.tapHold = isTouch; frame.ask = 2000; frame.asked = 0; stage.setMatch(m); killsBy = {}; rec = []; kc = null; cam3 = null; over = null; endT = 0; later = []; chainAt = -9; panel = null; acc = 0; cur = new Float32Array((m.ents.length + m.vehicles.length) * N); snapAll(cur); prev = cur.slice(); view = cur.slice(); hud.reset(m, plan = minimapImage(map)); hud.show(true); clearInput(); input.active = true; mode = 'play'; paused = false; lit = 1;
   if (autoplay) { const { Bot } = await import('./sim/bot.js'); const p = m.player; p.p.skill = +(Q.get('skill') || 0.6); p.p.aggro = 0.7; p.p.fav = l.primary; p.bot = new Bot(m, p); }
   setMusic(''); ambience(map.weather === 'rain' ? 'rain' : 'wind'); frame.warm = 3; stage.tune.rest(); stage.poseMen(m, cur, 0, 0.016); try { await stage.r.compileAsync(stage.scene, stage.cam); await stage.r.compileAsync(stage.vm.scene, stage.vm.cam); } catch { /* compiles on first draw */ }
   lock(canvas); if (m.state === 'count') hud.banner(m.cfg.name, `${m.cfg.blurb}`, true); if (!m.player.bot && m.state === 'count') spot.open(m, true, () => {}); busy = false; await fade(false); if (P.stats.matches < 2) hud.help(pad.on ? `${stickName(P.set.pad.foot.move)} moves, ${hud.btn('sprint')} sprints. ${hud.btn('aim')} aims, ${hud.btn('fire')} fires. ${hud.btn('use')} gets into vehicles and revives. ${hud.btn('gad')} is your gadget. ${hud.btn('order')} gives your squad an order.` : isTouch ? 'Left thumb moves, right thumb looks. The orange button aims, then fires. The flag button orders your squad.' : 'WASD to move, mouse to aim, right mouse for sights, Shift to sprint, R to reload, E for vehicles and reviving, X for your gadget, Z to order your squad.', 13000);
@@ -211,16 +211,20 @@ function rideCam(a, dt, own) {
 }
 const setEar = () => { const c = stage.cam; ear.x = c.position.x; ear.y = c.position.y; ear.z = c.position.z; ear.yaw = c.rotation.y; };
 
+let kickA = 0, kickB = 0;
 function simulate(dt) {
   const p = m.player; let look = { yaw: 0, pitch: 0 }; acc = Math.min(acc + dt, 0.1);
+  // Drawing in between two steps of the match shows everything up to a step late. When frames keep time with the steps, as at 60 or 30 a second, creep forward until the newest step is what gets drawn.
+  const beat = Math.round(dt / STEP), edge = (beat + 0.999) * STEP; if (beat && Math.abs(dt / STEP - beat) < 0.012) acc = Math.min(edge, acc + STEP * 0.05);
   if (mode === 'play' && !p.bot) { const seat = p.veh?.D.seats[p.seat]; look = read(p.cmd, seat?.gun ? hudState.zoom * 0.7 : p.ads, dt, !!p.veh); if (p.cmd.swap === 9) p.cmd.swap = p.cur === 0 ? 1 : 0; if (p.slide > 0) p.slid = true; else if (p.slid) { p.slid = false; touch.crouch = false; } if (look.chat && !isTouch) { hud.openSay(true); } if (look.order) order(); if (p.alive && !over) aim(look, dt); else if (cam3 && (p.cmd.jump || (kc && p.cmd.fire && isTouch)) && !spot.deploy.on) skip(); if (over || !p.alive) { p.cmd.jump = p.cmd.fire = p.cmd.tap = p.cmd.reload = p.cmd.nade = p.cmd.melee = p.cmd.gad = p.cmd.use = false; p.cmd.swap = -1; } const b = held('Tab') || look.score; if (b !== shownBoard) { shownBoard = b; hud.board(b); } }
   lookV = [look.yaw / Math.max(dt, 0.001), look.pitch / Math.max(dt, 0.001)];
-  let first = true; while (acc >= STEP) { acc -= STEP; [prev, cur] = [cur, prev]; m.step(STEP); snapAll(cur); if ((recT += STEP) >= 1 / 31) { recT = 0; record(); } for (const e of m.drain()) onEvent(e); if (!m) return; foley(); if (first) { first = false; const c = p.cmd; c.reload = c.melee = c.nade = false; c.swap = -1; c.hop = c.tap = false; c.gad = false; c.jump = c.jump && (held('Space') || !!p.veh); } }
+  let first = true; while (acc >= STEP) { acc -= STEP; [prev, cur] = [cur, prev]; kickA = p.rp; m.step(STEP); kickB = p.rp; snapAll(cur); if ((recT += STEP) >= 1 / 31) { recT = 0; record(); } for (const e of m.drain()) onEvent(e); if (!m) return; foley(); if (first) { first = false; const c = p.cmd; c.reload = c.melee = c.nade = false; c.swap = -1; c.hop = c.tap = false; c.gad = false; c.jump = c.jump && (held('Space') || !!p.veh); } }
 }
 const skip = () => { if (kc) kc.done = true; else if (cam3 && cam3.t > 0.5) { cam3.skip = true; } };
 
 function drawPlay(dt) {
   const p = m.player, n = p.id; mix(prev, cur, acc / STEP, view); let who = n, speed = 1, rep = null;
+  if (p.alive && !p.bot) { const a = st(n); a[F.yaw] = p.yaw; a[F.pitch] = p.pitch + lerp(kickA, kickB, acc / STEP); } // your own view follows the stick or mouse at once
   if (over) {
     over.t += dt; if (!over.replay && !over.shown && over.t > 0.9 && over.kill?.a && !over.tried) { over.tried = true; const k = over.kill; over.replay = makeReplay(k.a, k.at - 2.6, k.at + 0.55, k.at); if (over.replay) { hud.banner(null); hud.killcam(true, 'Final kill', k.a, gunName(k.w)); kc = null; cam3 = null; } }
     if (over.replay && !over.replay.done) rep = over.replay; else if (!over.shown && over.t > 1.0) { over.shown = true; over.showAt = over.t; hud.killcam(false); hud.dead.v = true; hud.banner(over.draw ? 'Draw' : over.win ? 'Victory' : 'Defeat', m.mode === 'ffa' ? '' : `${m.score[p.team]} to ${m.score[1 - p.team]}`, true, over.win ? 'me' : over.draw ? '' : 'them'); }
@@ -253,7 +257,7 @@ function tick(dt, draw = true) {
 }
 function loop(now) {
   requestAnimationFrame(loop); if (manual || document.hidden) return; const ms = pacer.step(now, P.set.fps, Math.max(frame.cpu || 0, stage.tune.gpu)); if (!ms) return; const n = stage.frame, t0 = performance.now();
-  tick(Math.min(ms / 1000, 0.1)); if (stage.frame !== n) { frame.cpu = lerp(frame.cpu || 0, performance.now() - t0, 0.05); stage.adapt(pacer.took.at(-1) || ms, pacer.goal); } frame.ms = lerp(frame.ms || 16, ms, 0.05);
+  tick(Math.min(ms / 1000, 0.1)); if (stage.frame !== n) { pacer.drew(now); if (window.deck && !pacer.told && m?.state === 'live' && (frame.ask -= ms) < 0) { frame.ask = 20000 * 2 ** Math.min(5, frame.asked = (frame.asked || 0) + 1); pacer.probe(); } frame.cpu = lerp(frame.cpu || 0, performance.now() - t0, 0.05); stage.adapt(pacer.took.at(-1) || ms, pacer.goal); } frame.ms = lerp(frame.ms || 16, ms, 0.05);
 }
 
 /* ---------- start ---------- */
@@ -267,7 +271,7 @@ async function init() {
   document.addEventListener('visibilitychange', () => { suspend(document.hidden); if (document.hidden && mode === 'play' && !over) pause(true); }); canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); ctxLost = true; }); canvas.addEventListener('webglcontextrestored', () => location.reload());
   let wl; const keepOn = () => navigator.wakeLock?.request('screen').then((x) => { wl = x; }).catch(() => {}); document.addEventListener('visibilitychange', () => !document.hidden && wl && keepOn()); addEventListener('pointerup', keepOn, { once: true });
   await document.fonts?.load?.('800 20px "Saira Extra Condensed"').catch(() => {}); go(0.4); await sleep(20); const id = MAP_LIST.some((q) => q.id === (Q.get('map') || P.map)) ? Q.get('map') || P.map : 'market'; await stage.setMap(id); go(0.8); await sleep(20); if (MODES[Q.get('mode')]) P.mode = Q.get('mode'); goHome(); stage.menuFrame(0, 0.016, false); try { await stage.r.compileAsync(stage.scene, stage.cam); } catch { /* fine */ } stage.render(0); go(1); requestAnimationFrame(loop); await sleep(250); boot.classList.add('gone'); if (Q.has('play')) find();
-  watch(); onNews(hud.news);
+  watch(); onNews(hud.news); window.deck?.onScreen?.((hz) => { pacer.hz = hz; });
 }
 init().catch((e) => { console.error(e); boot.innerHTML = '<h1>Oath of Valor</h1><p>This device could not start the 3D graphics. Update your browser and reload.</p>'; });
 

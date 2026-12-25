@@ -5,15 +5,34 @@ const mid = (a) => [...a].sort((x, y) => x - y)[a.length >> 1], mean = (a) => a.
 // Never faster than the limit, unless that would mean fewer than 30 frames a second.
 export const hold = (limit, screen) => { let k = limit ? Math.max(1, Math.ceil(1000 / limit / screen - 0.1)) : 1; while (k > 1 && k * screen > 36) k--; return k; };
 export class Pacer {
-  constructor() { this.raw = []; this.took = []; this.seen = []; this.prev = this.last = this.debt = this.n = 0; this.every = 1; this.limit = -1; this.screen = 1000 / 60; this.rough = false; }
+  constructor() { this.raw = []; this.took = []; this.seen = []; this.prev = this.last = this.debt = this.n = 0; this.every = 1; this.limit = -1; this.screen = 1000 / 60; this.rough = false; this.panel = this.slot = this.ask = 0; this.told = false; }
+  // The Deck's frame limit slows its screen down without telling the browser, which most likely goes on ticking at the old rate: 90 ticks for a 60 Hz screen. The Deck build passes the true rate in here.
+  set hz(v) { const p = v > 0 ? 1000 / v : 0; this.told = !!p; this.ask = 0; if (Math.abs(p - this.panel) < 0.01) return; this.panel = p; this.fresh(); }
+  fresh() { this.slot = this.took.length = this.debt = 0; this.every = hold(this.limit, this.screen); }
+  // The browser's ticks don't match the screen, so counting ticks would be wrong.
+  get apart() { return this.panel > 0 && Math.abs(this.panel / this.screen - 1) > 0.06; }
+  // How long a picture stays up then: whole refreshes of the real screen. More than one only works well if the ticks can hit it, otherwise a limit close below the screen's rate gives way to it, because that stays even.
+  up(limit) { const k = hold(limit, this.panel), n = k * this.panel / this.screen; return k > 1 && Math.abs(n - Math.round(n)) > 0.04 * n && 1000 / this.panel < limit * 1.6 ? this.panel : k * this.panel; }
+  // Without the true rate, draw at every tick for a moment. If the ticks then come slower, something outside is holding pictures back, and that is the screen's real pace. Only for the Deck, and only while a match is being drawn.
+  probe() { if (this.told || this.ask) return; this.panel = 0; this.fresh(); this.ask = 45; }
+  probed(work) {
+    if (--this.ask) return; const a = this.raw.slice(-32), top = this.screen * 3.5, b = a.filter((x) => x < top), m = mean(b.length ? b : a), near = [30, 40, 45, 48, 50, 60, 72].map((x) => 1000 / x).find((x) => Math.abs(m / x - 1) < 0.04); if (near && m > this.screen * 1.15 && work < this.screen * 0.8) this.panel = near; this.fresh();
+  }
   // now: the time the browser gives the refresh. work: how long the game itself is busy with a frame. Returns 0 to skip the refresh, or the milliseconds the game should move on.
   step(now, limit, work = 0) {
     const r = now - this.prev; if (this.prev && r <= 0) return 0; this.prev = now;
     if (r > 250) { this.raw.length = this.took.length = this.debt = 0; this.last = now; return 100; }
-    this.raw.push(r); if (this.raw.length > 48) this.raw.shift(); if (limit !== this.limit) { this.limit = limit; this.took.length = this.debt = 0; this.every = hold(limit, this.screen); }
-    if (this.moved() || ++this.n % 12 === 0 && this.raw.length >= 12) this.look();
+    this.raw.push(r); if (this.raw.length > 48) this.raw.shift(); if (limit !== this.limit) { this.limit = limit; this.fresh(); }
+    if (!this.ask && (this.moved() || ++this.n % 12 === 0 && this.raw.length >= 12)) this.look();
     // This also holds when the game is slow for a moment. Drawing sooner to catch up is what makes a limit stutter.
-    const d = now - this.last; if (d < (this.every - 0.5) * this.screen) return 0; this.last = now; return this.even(d, work);
+    const d = now - this.last; if (this.ask) { this.last = now; const e = this.even(d, work); this.probed(work); return e; }
+    if (this.apart) return this.beats(now, work); if (d < (this.every - 0.5) * this.screen) return 0; this.last = now; return this.even(d, work);
+  }
+  // Draws on the tick nearest to each beat. The screen shows the pictures evenly, so the game moves by whole beats too, whatever the ticks did. Beats are a hair longer than the screen's own, so pictures never pile up waiting for it.
+  beats(now, work) {
+    const b = this.up(this.limit) * 1.001, d = now - this.last, a = this.raw.slice(-24); if (b < this.screen * 1.03 || mean(a) > Math.max(this.screen, b) * 1.15) { if (b > this.panel * 1.5 && now - this.slot < b - this.screen / 2) return 0; this.slot = this.last = now; return this.even(d, work); } // ticks slower than the beat: something else sets the pace, so draw them all
+    const late = now - this.slot; if (!this.slot || late > 250) { this.slot = this.last = now; return b; } const n = Math.floor((late + this.screen / 2) / b); if (n < 1) return 0;
+    this.slot += n * b; this.last = now; this.rough = false; this.took.push(n * b); if (this.took.length > 30) this.took.shift(); return n * b;
   }
   // The screen itself changed, as when the Deck's menu sets another refresh rate: eight equal refreshes that aren't a multiple of the old one. Slow frames always are a multiple.
   moved() { const a = this.raw.slice(-8), m = mean(a), k = m / this.screen; if (a.length < 8 || Math.abs(k - Math.max(1, Math.round(k))) < 0.2 || a.some((x) => Math.abs(x - m) > m * 0.25)) return false; this.raw = a; this.seen.length = this.took.length = this.debt = 0; return true; }
@@ -29,9 +48,12 @@ export class Pacer {
     if (Math.abs(this.debt) > 60) this.debt = 0; const k = Math.round(d / this.screen), whole = k * this.screen, base = this.rough ? avg : k && Math.abs(d - whole) < this.screen * 0.3 ? whole : d, out = Math.max(1, base + this.debt * 0.08); this.debt += d - out; return out;
   }
   // How long a frame is meant to stay up. Sharpness is never given up for more than 60 a second. A screen that seems slower than 60 may just be a slow device that never managed more, so Tuner gets to try.
-  get goal() { return Math.max(1000 / 60, this.screen > 17.5 ? (this.limit ? 1000 / this.limit : 0) : this.every * this.screen); }
+  get goal() { return this.apart ? Math.max(1000 / 60, this.up(this.limit)) : Math.max(1000 / 60, this.screen > 17.5 ? (this.limit ? 1000 / this.limit : 0) : this.every * this.screen); }
   // What a limit gives on this screen, for Settings.
-  shown(limit) { return { hz: Math.round(1000 / this.screen), rate: Math.round(1000 / this.screen / hold(limit, this.screen)) }; }
+  shown(limit) { const s = this.panel || this.screen; return { hz: Math.round(1000 / s), rate: Math.round(1000 / (this.apart ? this.up(limit) : s * hold(limit, s))) }; }
+  // Pictures really drawn a second lately. Called with every one that was.
+  drew(now) { const a = this.at ||= []; if (a.length && now - a.at(-1) > 400) a.length = 0; a.push(now); if (a.length > 90) a.shift(); }
+  get real() { const a = this.at || []; return a.length > 20 ? Math.round(1000 * (a.length - 1) / (a.at(-1) - a[0])) : 0; }
 }
 export const pacer = new Pacer();
 
