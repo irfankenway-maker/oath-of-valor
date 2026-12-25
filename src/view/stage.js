@@ -14,6 +14,7 @@ import { gunCamo } from '../profile.js';
 import { gunParts, gunWorld, paint } from './guns.js';
 import { SHOT } from '../sim/world.js';
 import { loadMap } from '../sim/maps.js';
+import { Tuner } from '../pace.js';
 const US = 0x62c4f5, THEM = 0xff6a3d, box = (w, h, d, x, y, z, c, rx = 0) => paint(new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z), c);
 const lerp = (a, b, t) => a + (b - a) * t, V = () => new THREE.Vector3();
 const metal = () => patch(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x14121c }));
@@ -23,6 +24,7 @@ export class Stage {
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false }); r.toneMapping = THREE.ACESFilmicToneMapping; r.outputColorSpace = THREE.SRGBColorSpace; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false; r.autoClear = false; r.info.autoReset = false;
     const s = this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(62, 1, 0.06, 420); this.cam.rotation.order = 'YXZ'; s.add(this.cam); this.sky = makeSky(); s.add(this.sky);
     const sun = this.sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0009; sun.shadow.normalBias = 0.07; s.add(sun, sun.target); this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 2); s.add(this.hemi);
+    this.tune = new Tuner(); this.gl = r.getContext(); this.clock = this.gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.shadeT = 0;
     this.fx = new FX(s); this.vm = new ViewModel(); this.men = []; this.flags = []; this.scale = 1; this.frame = 0; this.showVm = false; this.tmp = V(); this.tmp2 = V();
     this.rigs = []; this.loose = new Loose(s);
     const ng = mergeGeometries([paint(new THREE.IcosahedronGeometry(0.055, 0), 0x4d6044), box(0.03, 0.05, 0.03, 0, 0.065, 0, 0xffb547)]), nm = metal(); this.nades = Array.from({ length: 8 }, () => { const m = new THREE.Mesh(ng, nm); m.visible = false; m.castShadow = true; s.add(m); return m; });
@@ -31,10 +33,15 @@ export class Stage {
     this.resize(); addEventListener('resize', () => this.resize());
   }
   resize() { const w = innerWidth, h = innerHeight, cap = this.capPx || 1.9e6, d = Math.min(devicePixelRatio || 1, 2.5, Math.sqrt(cap / (w * h))); this.r.setPixelRatio(d * this.scale); this.r.setSize(w, h, false); for (const c of [this.cam, this.vm.cam, this.showCam]) { c.aspect = w / h; c.updateProjectionMatrix(); } }
-  quality(q) { this.q = q; this.avg = 0; this.held = 0; this.fixed = false; this.tries = this.was = 0; this.capPx = q === 'low' ? 0.75e6 : q === 'high' ? 3.4e6 : 1.9e6; this.scale = 1; this.resize(); }
-  // Drops resolution when frames run long, and raises it again only with plenty of room.
-  // If a drop doesn't help, the limit is elsewhere (a 40 Hz screen, a frame cap), so it goes back and stops trying.
-  adapt(ms, limit) { const slow = Math.max(19, limit ? 1150 / limit : 0); /* A frame rate held down on purpose is not a slow device. */ if (this.q !== 'auto' || this.fixed) return; this.avg = lerp(this.avg || 14, Math.min(Math.max(60, slow * 1.6), ms), 0.04); if (++this.held < 90) return; if (this.was && this.held < 200) { if (this.avg > this.was * 0.95) { this.tries = (this.tries || 0) + 1; if (this.tries > 1) { this.scale = 1; this.fixed = true; this.resize(); return; } } else this.tries = 0; this.was = 0; } if (this.avg > slow && this.scale > 0.55) { this.was = this.avg; this.scale = Math.max(0.55, this.scale * 0.87); this.held = 0; this.lows = (this.lows || 0) + 1; this.resize(); } else if (this.avg < 10.5 && this.scale < 1 && this.held > 600 && (this.lows || 0) < 4) { this.scale = Math.min(1, this.scale * 1.1); this.held = 0; this.resize(); } }
+  quality(q) { this.q = q; this.tune.reset(); this.full = false; this.capPx = q === 'low' ? 0.75e6 : q === 'high' ? 3.4e6 : 1.9e6; this.scale = 1; this.resize(); }
+  // Auto graphics: see Tuner. Shadows follow every frame when there is plenty of room.
+  adapt(ms, goal) { if (this.q !== 'auto') return; if (this.tune.step(ms, goal)) { this.scale = this.tune.scale; this.resize(); } const l = this.tune.load; this.full = !!l && this.scale === 1 && l < (this.full ? 0.6 : 0.4); }
+  // Asks the graphics chip how long a frame took, on every third frame. The answer comes some frames later.
+  timed(draw) {
+    const gl = this.gl, x = this.clock; if (!x || this.q !== 'auto') return draw();
+    if (this.ask) { if (gl.getQueryParameter(this.ask, gl.QUERY_RESULT_AVAILABLE)) { const ns = gl.getQueryParameter(this.ask, gl.QUERY_RESULT); if (!gl.getParameter(x.GPU_DISJOINT_EXT) && ns > 0) this.tune.busy(ns / 1e6); gl.deleteQuery(this.ask); this.ask = null; } return draw(); }
+    if (this.frame % 3) return draw(); this.ask = gl.createQuery(); gl.beginQuery(x.TIME_ELAPSED_EXT, this.ask); draw(); gl.endQuery(x.TIME_ELAPSED_EXT);
+  }
 
   async setMap(id) {
     const map = loadMap(id); if (this.map === map) return map; const g = await buildWorld(map); this.ruins = new RuinView(map, g); if (this.world) { this.world.removeFromParent(); this.world.userData.dispose(); } this.world = g; this.scene.add(g); this.map = map; applyEnv(map); this.vm.light(map); this.r.toneMappingExposure = map.exposure || 1;
@@ -83,8 +90,10 @@ export class Stage {
     const c = this.cam; c.fov = 40; c.position.set(v.x + Math.sin(a) * D, 1.36 + Math.sin(t * 0.4) * 0.02, v.z + Math.cos(a) * D); c.rotation.set(-0.01, a + 0.24 * Math.min(1, wide / 2), 0); c.updateProjectionMatrix(); this.showVm = false; this.arm = arm;
     if (arm) { this.showT += dt; const q = 1 - Math.pow(1 - Math.min(1, this.showT / 0.5), 3); this.showSpin.rotation.set(0.16, Math.PI / 2 + Math.sin(t * 0.55) * 0.6 - (1 - q) * 2.4, 0); this.showSpin.position.set(0.27 * Math.min(1, wide / 2), 0.045 + (1 - q) * -0.1, 0); this.showSpin.scale.setScalar(0.6 + 0.4 * q); this.showCam.position.set(0, 0, 1.75); }
   }
-  render(t) {
-    const r = this.r; U.uTime.value = t; this.frame++; if (this.frame % 2 === 0 || this.q === 'high') r.shadowMap.needsUpdate = true; r.info.reset(); r.clear(); r.render(this.scene, this.cam);
+  render(t) { this.frame++; this.timed(() => this.paint(t)); }
+  paint(t) {
+    // Shadows move at half the rate on fast screens only. At 45 frames a second and below, half would be plain to see.
+    const r = this.r; U.uTime.value = t; if (this.frame % 2 === 0 || this.full || this.q === 'high' || Math.abs(t - this.shadeT) > 0.0195) { r.shadowMap.needsUpdate = true; this.shadeT = t; } r.info.reset(); r.clear(); r.render(this.scene, this.cam);
     if (this.showVm) { r.clearDepth(); r.shadowMap.needsUpdate = false; r.render(this.vm.scene, this.vm.cam); } else if (this.arm) { r.clearDepth(); r.render(this.show, this.showCam); }
   }
 }

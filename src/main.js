@@ -18,7 +18,7 @@ import { count, today } from './goals.js';
 import { award, gunCamo, loadout, profile as P, save, switchFree, freePlay } from './profile.js';
 import { clearInput, held, initInput, isTouch, lock, press, read, state as input, touch, release } from './input.js';
 import { stickName } from './binds.js';
-import { take } from './pace.js';
+import { pacer } from './pace.js';
 import { apply, onNews, watch } from './update.js';
 import { B, initPad, mute, pad, poll, rumble } from './pad.js';
 import { step as menuPad } from './ui/padnav.js';
@@ -75,7 +75,7 @@ async function start(mapId) {
   const side = md === 'ffa' ? undefined : 0, lv = freePlay ? setFree(players, side) : setLevel(P.set.level, P.tune, players, side); m = new Match({ map, mode: md, players, flip, boost: lv.boost, kind: freePlay, ease: lv.ease * (isTouch ? 1.08 : pad.on ? 1.05 : 1), soft: lv.soft * (isTouch ? 1.06 : pad.on ? 1.04 : 1), loadout: { ...l, pAtt: [...l.pAtt], sAtt: [...l.sAtt] } });
   m.player.tapHold = isTouch; stage.setMatch(m); killsBy = {}; rec = []; kc = null; cam3 = null; over = null; endT = 0; later = []; chainAt = -9; panel = null; acc = 0; cur = new Float32Array((m.ents.length + m.vehicles.length) * N); snapAll(cur); prev = cur.slice(); view = cur.slice(); hud.reset(m, plan = minimapImage(map)); hud.show(true); clearInput(); input.active = true; mode = 'play'; paused = false; lit = 1;
   if (autoplay) { const { Bot } = await import('./sim/bot.js'); const p = m.player; p.p.skill = +(Q.get('skill') || 0.6); p.p.aggro = 0.7; p.p.fav = l.primary; p.bot = new Bot(m, p); }
-  setMusic(''); ambience(map.weather === 'rain' ? 'rain' : 'wind'); frame.warm = 3; stage.poseMen(m, cur, 0, 0.016); try { await stage.r.compileAsync(stage.scene, stage.cam); await stage.r.compileAsync(stage.vm.scene, stage.vm.cam); } catch { /* compiles on first draw */ }
+  setMusic(''); ambience(map.weather === 'rain' ? 'rain' : 'wind'); frame.warm = 3; stage.tune.rest(); stage.poseMen(m, cur, 0, 0.016); try { await stage.r.compileAsync(stage.scene, stage.cam); await stage.r.compileAsync(stage.vm.scene, stage.vm.cam); } catch { /* compiles on first draw */ }
   lock(canvas); if (m.state === 'count') hud.banner(m.cfg.name, `${m.cfg.blurb}`, true); if (!m.player.bot && m.state === 'count') spot.open(m, true, () => {}); busy = false; await fade(false); if (P.stats.matches < 2) hud.help(pad.on ? `${stickName(P.set.pad.foot.move)} moves, ${hud.btn('sprint')} sprints. ${hud.btn('aim')} aims, ${hud.btn('fire')} fires. ${hud.btn('use')} gets into vehicles and revives. ${hud.btn('gad')} is your gadget. ${hud.btn('order')} gives your squad an order.` : isTouch ? 'Left thumb moves, right thumb looks. The orange button aims, then fires. The flag button orders your squad.' : 'WASD to move, mouse to aim, right mouse for sights, Shift to sprint, R to reload, E for vehicles and reviving, X for your gadget, Z to order your squad.', 13000);
 }
 const snapAll = (a) => { const n = m.ents.length; for (let i = 0; i < n; i++) snap(m.ents[i], m, a.subarray(i * N, i * N + N)); for (const v of m.vehicles) snapVehicle(v, m, a.subarray((n + v.id) * N, (n + v.id + 1) * N)); };
@@ -245,13 +245,16 @@ function drawPlay(dt) {
 const gunName = (w) => killName(w).replace(/^(Grenade|Knife|Fall|Machine gun|Tank gun|Autocannon|Wreck)$/, (q) => q.toLowerCase());
 const keysDown = new Set(), tapped = (k) => keysDown.has(k); addEventListener('keydown', (e) => { if (!e.repeat) keysDown.add(e.code); });
 
-let lastT = 0, manual = false, woke = false, wakeUp = () => {}; const frame = { n: 0 };
+let manual = false, woke = false, wakeUp = () => {}; const frame = { n: 0 };
 function tick(dt, draw = true) {
   T += dt; frame.n++; if (mode === 'boot' || ctxLost) return; poll(); if (pad.on && !woke) wakeUp(); if (paused && !scr.binding() && (pad.hit[B.MENU] || [B.VIEW, B.L3, B.R3].includes(P.set.pad.foot.pause) && pad.hit[P.set.pad.foot.pause])) pause(false); if (!busy) menuPad(dt);
   if (m && (mode === 'play' || mode === 'end')) { if (paused) return; if (frame.warm > 0) { frame.warm--; dt = Math.min(dt, STEP); } simulate(dt); if (m && mode === 'play') drawPlay(dt); else if (m) { const c = stage.cam, a = T * 0.06, { hw, hd } = m.world; stage.showVm = false; mix(prev, cur, 1, view); stage.poseMen(m, view, T, dt); c.position.set(Math.sin(a) * hw * 0.8, 13, Math.cos(a) * hd * 0.8); c.rotation.set(-0.42, a, 0); c.fov = 55; c.updateProjectionMatrix(); stage.props(m, T, dt, m.player.team); stage.fx.update(dt, c); } stage.arm = false; } else if (mode === 'menu' || mode === 'armory') { stage.menuFrame(T, dt, mode === 'armory'); stage.fx.update(dt, stage.cam); }
   if (draw) stage.render(T);
 }
-function loop(now) { requestAnimationFrame(loop); if (!manual && !take(now, P.set.fps)) return; const ms = now - lastT; lastT = now; if (manual) return; if (document.hidden) return; stage.adapt(ms, P.set.fps); tick(Math.min(ms / 1000, 0.1)); frame.ms = lerp(frame.ms || 16, ms, 0.05); }
+function loop(now) {
+  requestAnimationFrame(loop); if (manual || document.hidden) return; const ms = pacer.step(now, P.set.fps, Math.max(frame.cpu || 0, stage.tune.gpu)); if (!ms) return; const n = stage.frame, t0 = performance.now();
+  tick(Math.min(ms / 1000, 0.1)); if (stage.frame !== n) { frame.cpu = lerp(frame.cpu || 0, performance.now() - t0, 0.05); stage.adapt(pacer.took.at(-1) || ms, pacer.goal); } frame.ms = lerp(frame.ms || 16, ms, 0.05);
+}
 
 /* ---------- start ---------- */
 async function init() {
@@ -261,9 +264,9 @@ async function init() {
   // Losing the pointer means Esc, so pause. Not when the game let go of it, and not on a controller, which has its own pause button.
   initInput(canvas, { unlock: (freed) => { if (!aiming()) return; if (freed) lock(canvas); else if (!pad.on) pause(true); }, key: (e) => { if ((e.code === 'KeyP' || e.code === 'Escape' && e.target.tagName !== 'INPUT') && mode === 'play') pause(true); } }); document.addEventListener('padpause', () => pause(!paused)); canvas.addEventListener('click', () => { if (mode === 'play' && !paused && !(spot.deploy.on && cam3)) lock(canvas); });
   const wake = () => { initAudio(); applySound(); if (mode !== 'play' && P.set.music) { setMusic(''); setMusic('menu'); } if (isTouch && document.fullscreenEnabled && !document.fullscreenElement && !matchMedia('(display-mode: fullscreen)').matches) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); }; wakeUp = () => { woke = true; wake(); }; if (window.deck) wakeUp(); initPad(); for (const k of ['pointerup', 'keydown']) addEventListener(k, () => { if (!woke) wakeUp(); else initAudio(); });
-  document.addEventListener('visibilitychange', () => { suspend(document.hidden); if (document.hidden && mode === 'play' && !over) pause(true); lastT = performance.now(); }); canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); ctxLost = true; }); canvas.addEventListener('webglcontextrestored', () => location.reload());
+  document.addEventListener('visibilitychange', () => { suspend(document.hidden); if (document.hidden && mode === 'play' && !over) pause(true); }); canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); ctxLost = true; }); canvas.addEventListener('webglcontextrestored', () => location.reload());
   let wl; const keepOn = () => navigator.wakeLock?.request('screen').then((x) => { wl = x; }).catch(() => {}); document.addEventListener('visibilitychange', () => !document.hidden && wl && keepOn()); addEventListener('pointerup', keepOn, { once: true });
-  await document.fonts?.load?.('800 20px "Saira Extra Condensed"').catch(() => {}); go(0.4); await sleep(20); const id = MAP_LIST.some((q) => q.id === (Q.get('map') || P.map)) ? Q.get('map') || P.map : 'market'; await stage.setMap(id); go(0.8); await sleep(20); if (MODES[Q.get('mode')]) P.mode = Q.get('mode'); goHome(); stage.menuFrame(0, 0.016, false); try { await stage.r.compileAsync(stage.scene, stage.cam); } catch { /* fine */ } stage.render(0); go(1); requestAnimationFrame((t) => { lastT = t; requestAnimationFrame(loop); }); await sleep(250); boot.classList.add('gone'); if (Q.has('play')) find();
+  await document.fonts?.load?.('800 20px "Saira Extra Condensed"').catch(() => {}); go(0.4); await sleep(20); const id = MAP_LIST.some((q) => q.id === (Q.get('map') || P.map)) ? Q.get('map') || P.map : 'market'; await stage.setMap(id); go(0.8); await sleep(20); if (MODES[Q.get('mode')]) P.mode = Q.get('mode'); goHome(); stage.menuFrame(0, 0.016, false); try { await stage.r.compileAsync(stage.scene, stage.cam); } catch { /* fine */ } stage.render(0); go(1); requestAnimationFrame(loop); await sleep(250); boot.classList.add('gone'); if (Q.has('play')) find();
   watch(); onNews(hud.news);
 }
 init().catch((e) => { console.error(e); boot.innerHTML = '<h1>Oath of Valor</h1><p>This device could not start the 3D graphics. Update your browser and reload.</p>'; });
@@ -272,4 +275,4 @@ init().catch((e) => { console.error(e); boot.innerHTML = '<h1>Oath of Valor</h1>
 window.render_game_to_text = () => JSON.stringify({ mode, screen: scr.current(), paused, map: stage.map?.id, state: m?.state, clock: m && +m.clock.toFixed(1), score: m?.score, player: m && { x: +m.player.x.toFixed(2), y: +m.player.y.toFixed(2), z: +m.player.z.toFixed(2), yaw: +m.player.yaw.toFixed(3), hp: m.player.hp | 0, alive: m.player.alive, ammo: m.player.w[m.player.cur].ammo, vehicle: m.player.veh?.type || null, seat: m.player.seat, cls: m.player.cls, kills: m.player.kills, deaths: m.player.deaths }, replay: !!(kc || over?.replay && !over.replay.done), axes: 'x east, z south, y up, metres' });
 window.advanceTimeFast = () => { manual = true; tick(STEP, false); };
 window.advanceTime = (ms) => { manual = true; for (let t = 0; t < ms; t += 1000 / 60) tick(STEP, t + 1000 / 60 >= ms); stage.r.shadowMap.needsUpdate = true; stage.render(T); };
-window.__game = { stage, get m() { return m; }, P, F, start, get ms() { return frame.ms; }, press, auto: () => { manual = false; }, set people(v) { people = v; }, make: () => makePersona(taken, 0.5), input };
+window.__game = { stage, get m() { return m; }, P, F, start, get ms() { return frame.ms; }, pacer, press, auto: () => { manual = false; }, set people(v) { people = v; }, make: () => makePersona(taken, 0.5), input };

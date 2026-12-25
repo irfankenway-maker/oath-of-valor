@@ -1,5 +1,5 @@
 import { POOL, camoOpen, count, daily, pick, say as sayGoal } from '../src/goals.js';
-import { LIMITS, take } from '../src/pace.js';
+import { hold, LIMITS, Pacer, Tuner } from '../src/pace.js';
 import { SETS, assign, fresh, repair } from '../src/binds.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -85,8 +85,34 @@ test('controller layout: any action goes to any button or stick, and nothing is 
   const f = fresh().foot; assert.deepEqual(assign(f, 'jump', 1), ['crouch']); assert.equal(f.crouch, 0); assert.equal(assign(f, 'jump', 16), null); assert.deepEqual(assign(f, 'move', 'RS'), ['look']); assign(f, 'move', 'DP'); assert.equal(f.gad, 23); assert.ok(assign(f, 'fire', 20));
   assert.deepEqual(repair({ foot: { jump: 1 } }), fresh()); assert.deepEqual(repair(undefined), fresh());
 });
-test('the frame limiter averages the chosen rate on every screen and never goes above the screen', () => {
-  let t = 1e4; for (const hz of [59.94, 60, 90, 120, 144]) for (const f of LIMITS) { t += 5000; let n = 0; for (let i = 0; i < hz * 20; i++) { t += 1000 / hz; if (take(t + Math.sin(i * 7) * 0.4, f)) n++; } const want = Math.min(hz, f || hz); assert.ok(Math.abs(n / 20 - want) < want * 0.02, `${f} on ${hz} Hz gave ${n / 20}`); }
+// Plays refresh times to the pacer. Returns the times it drew, and the steps it moved the game by.
+const paced = (times, f) => { const p = new Pacer(), at = [], by = []; for (const t of times) { const d = p.step(t, f); if (d) { at.push(t); by.push(d); } } return { p, at, by }; };
+const gaps = (a) => a.slice(1).map((x, i) => x - a[i]);
+test('the frame limiter holds every frame equally long and never goes above the limit', () => {
+  for (const hz of [59.94, 60, 60.1, 90, 120, 144]) for (const f of LIMITS) { let t = 1e4; const times = Array.from({ length: hz * 12 | 0 }, (_, i) => (t += 1000 / hz) + Math.sin(i * 7) * 1.5), { at } = paced(times, f), g = gaps(at.slice(60)), want = hold(f, 1000 / hz) * 1000 / hz; assert.ok(g.every((x) => Math.abs(x - want) < 4), `${f} on ${hz} Hz: ${Math.min(...g)} to ${Math.max(...g)}, wanted ${want}`); if (f) assert.ok(1000 / want < f * 1.12 && 1000 / want > 27); }
+  assert.equal(hold(60, 1000 / 90), 2); assert.equal(hold(60, 1000 / 60), 1); assert.equal(hold(30, 1000 / 60), 2); assert.equal(hold(90, 1000 / 90), 1); assert.equal(hold(30, 25), 1);
+});
+test('a limit set outside the game moves the world evenly, on time, and is not halved', () => {
+  for (const [hz, cap] of [[60, 45], [90, 60], [60, 40], [90, 45], [80, 40]]) for (const f of hz === 60 ? [0, 60] : [0]) { let t = 1e4, due = 1e4; const times = []; let n = 0; for (let i = 0; i < hz * 20; i++) { t += 1000 / hz; if (t >= due + ((n * 7) % 3 - 1) * 5) { times.push(t); due += 1000 / cap; n++; } } const { at, by } = paced(times, f), b = by.slice(60), m = b.reduce((x, y) => x + y, 0) / b.length; if (f >= cap || !f) assert.ok(at.length > times.length - 12, `${cap} on ${hz}, own ${f}`); assert.ok(b.every((x) => Math.abs(x - m) < m * 0.22), `${cap} on ${hz}: steps ${Math.min(...b)} to ${Math.max(...b)}`); const real = at.at(-1) - at[59]; assert.ok(Math.abs(b.reduce((x, y) => x + y, 0) - real) < 70); }
+});
+// A screen, a queue of two frames, and a game that takes cpu(random) and gpu(sharpness) milliseconds a frame.
+const played = ({ hz, limit = 0, sec = 60, cpu = () => 2, gpu = () => 3, cap = 0, timer = true }) => {
+  const p = new Pacer(), T = new Tuner(), out = []; let q = [], t = 1000, free = 0, done = 0, last = 0, due = 0, n = 0, seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const end = t + sec * 1000; t < end;) { const R = 1000 / (typeof hz === 'function' ? hz((t - 1000) / 1000) : hz); t += R; q = q.filter((x) => x > t + 1); if (t < free || q.length >= 2) continue; const ms = p.step(t, limit, Math.max(timer ? T.gpu : 0, 2)); if (!ms) continue; const g = gpu(T.scale, (t - 1000) / 1000); free = t + cpu(rnd); done = Math.max(free, done) + g; let up = Math.max(t + Math.ceil((done - t) / R - 1e-3) * R, last + R); if (cap) { while (up < due - 1) up += R; due = Math.max(due, up - 1000 / cap) + 1000 / cap; } q.push(last = up); if (timer && n++ % 3 === 0) T.busy(g); T.step(p.took.at(-1) || ms, p.goal); out.push({ t, s: (t - 1000) / 1000, scale: T.scale }); }
+  const g = (a = sec / 2) => gaps(out.filter((o) => o.s > a).map((o) => o.t)); return { p, T, out, gaps: g, rate: (a) => 1000 / (g(a).reduce((x, y) => x + y, 0) / g(a).length) };
+};
+test('a limit stays even when single frames are heavy, and settles at once when the screen changes', () => {
+  for (const [hz, limit, cpu] of [[90, 60, 13], [60, 45, 20], [120, 60, 10], [120, 90, 10]]) for (const share of [0.1, 0.3, 0.5, 0.7]) { const g = played({ hz, limit, cpu: (r) => (r() < share ? cpu : 5) }).gaps(5); assert.ok(Math.max(...g) - Math.min(...g) < 1, `${limit} on ${hz}, ${share} heavy: ${Math.min(...g)} to ${Math.max(...g)}`); }
+  for (const [a, b, rate] of [[90, 60, 60], [60, 90, 45], [144, 60, 60], [60, 40, 40]]) { const r = played({ hz: (s) => (s < 20 ? a : b), limit: 60 }); assert.ok(Math.abs(r.rate(21) - rate) < 1, `${a} to ${b}: ${r.rate(21)}`); assert.equal(r.p.shown(60).rate, rate); }
+});
+test('limits set in both places do not fight', () => {
+  for (const [hz, cap, limit, rate] of [[90, 45, 60, 45], [60, 30, 60, 30], [60, 60, 60, 60], [60, 30, 45, 30], [80, 40, 60, 40]]) { const r = played({ hz, cap, limit }); assert.ok(Math.abs(r.rate() - rate) < 1, `${cap} outside and ${limit} inside on ${hz}: ${r.rate()}`); }
+});
+test('auto graphics stays sharp under a limit, settles on a slow device, and gets the picture back', () => {
+  for (const cap of [30, 45, 60]) for (const timer of [true, false]) { const r = played({ hz: 60, cap, timer, gpu: () => 6, sec: 120 }); assert.equal(r.out.at(-1).scale, 1); assert.ok(Math.min(...r.out.map((o) => o.scale)) >= (timer ? 1 : 0.86)); }
+  for (const [hz, limit] of [[60, 60], [60, 0], [120, 60], [90, 60]]) for (const ms of [18, 20, 25, 32]) { const r = played({ hz, limit, sec: 200, gpu: (s) => ms * s * s }), g = r.gaps(60), late = g.filter((x) => x > r.p.goal * 1.4).length / g.length; assert.ok(late < 0.02, `${ms} ms, ${limit} on ${hz}: ${late} late`); const o = r.out.filter((x) => x.s > 60); assert.ok(o.every((x) => x.scale === o[0].scale), 'sharpness goes up and down'); }
+  { const T = new Tuner(); let seed = 3, tries = 0; for (let i = 0; i < 5000; i++) { seed = (seed * 16807) % 2147483647; const was = T.scale; T.step([12.5, 25, 37.5][seed % 3], 16.7); if (T.scale < was) tries++; } assert.ok(tries <= 2 && T.scale === 1, `a rough 40 from outside: ${tries} tries, ends at ${T.scale}`); }
+  const spell = (s, sec) => (sec < 20 ? 34 : 6) * s * s; for (const timer of [true, false]) { const r = played({ hz: 60, limit: 60, sec: 200, timer, gpu: spell }); assert.ok(Math.min(...r.out.map((o) => o.scale)) < 0.8); assert.equal(r.out.at(-1).scale, 1); }
 });
 test('guns never run dry, special weapons do', () => {
   const m = make('foundry', 'dom', true); run(m, 5.2); const p = m.player; p.shield = 1e4; for (const w of p.w.slice(0, 2)) assert.equal(w.left, Infinity); for (let i = 0; i < 3; i++) { p.w[0].ammo = 0; p.cmd.reload = true; run(m, 4); p.cmd.reload = false; assert.equal(p.w[0].ammo, p.w[0].mag); }
