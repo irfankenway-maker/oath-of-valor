@@ -5,10 +5,10 @@ const mid = (a) => [...a].sort((x, y) => x - y)[a.length >> 1], mean = (a) => a.
 // Never faster than the limit, unless that would mean fewer than 30 frames a second.
 export const hold = (limit, screen) => { let k = limit ? Math.max(1, Math.ceil(1000 / limit / screen - 0.1)) : 1; while (k > 1 && k * screen > 36) k--; return k; };
 export class Pacer {
-  constructor() { this.raw = []; this.took = []; this.seen = []; this.prev = this.last = this.debt = this.n = 0; this.every = 1; this.limit = -1; this.screen = 1000 / 60; this.rough = false; this.panel = this.slot = this.ask = 0; this.told = false; }
+  constructor() { this.raw = []; this.took = []; this.seen = []; this.prev = this.last = this.debt = this.n = 0; this.every = 1; this.limit = -1; this.screen = 1000 / 60; this.rough = false; this.panel = this.slot = this.ask = 0; this.told = false; this.dry = this.hole = this.owe = 0; this.skips = 2; }
   // The Deck's frame limit slows its screen down without telling the browser, which most likely goes on ticking at the old rate: 90 ticks for a 60 Hz screen. The Deck build passes the true rate in here.
   set hz(v) { const p = v > 0 ? 1000 / v : 0; this.told = !!p; this.ask = 0; if (Math.abs(p - this.panel) < 0.01) return; this.panel = p; this.fresh(); }
-  fresh() { this.slot = this.took.length = this.debt = 0; this.every = hold(this.limit, this.screen); }
+  fresh() { this.slot = this.took.length = this.debt = this.hole = this.owe = 0; this.every = hold(this.limit, this.screen); }
   // The browser's ticks don't match the screen, so counting ticks would be wrong.
   get apart() { return this.panel > 0 && Math.abs(this.panel / this.screen - 1) > 0.06; }
   // How long a picture stays up then: whole refreshes of the real screen. More than one only works well if the ticks can hit it, otherwise a limit close below the screen's rate gives way to it, because that stays even.
@@ -21,6 +21,7 @@ export class Pacer {
   // now: the time the browser gives the refresh. work: how long the game itself is busy with a frame. Returns 0 to skip the refresh, or the milliseconds the game should move on.
   step(now, limit, work = 0) {
     const r = now - this.prev; if (this.prev && r <= 0) return 0; this.prev = now;
+    if (r > this.screen * 3) this.skips = 2;
     if (r > 250) { this.raw.length = this.took.length = this.debt = 0; this.last = now; return 100; }
     this.raw.push(r); if (this.raw.length > 48) this.raw.shift(); if (limit !== this.limit) { this.limit = limit; this.fresh(); }
     if (!this.ask && (this.moved() || ++this.n % 12 === 0 && this.raw.length >= 12)) this.look();
@@ -28,11 +29,18 @@ export class Pacer {
     const d = now - this.last; if (this.ask) { this.last = now; const e = this.even(d, work); this.probed(work); return e; }
     if (this.apart) return this.beats(now, work); if (d < (this.every - 0.5) * this.screen) return 0; this.last = now; return this.even(d, work);
   }
-  // Draws on the tick nearest to each beat. The screen shows the pictures evenly, so the game moves by whole beats too, whatever the ticks did. Beats are a hair longer than the screen's own, so pictures never pile up waiting for it.
+  // Draws on the tick nearest to each beat. The screen shows the pictures evenly, so the game moves by whole beats too, whatever the ticks did. Beats are a hair longer than the screen's own, so pictures don't pile up waiting for it.
   beats(now, work) {
-    const b = this.up(this.limit) * 1.001, d = now - this.last, a = this.raw.slice(-24); if (b < this.screen * 1.03 || mean(a) > Math.max(this.screen, b) * 1.15) { if (b > this.panel * 1.5 && now - this.slot < b - this.screen / 2) return 0; this.slot = this.last = now; return this.even(d, work); } // ticks slower than the beat: something else sets the pace, so draw them all
-    const late = now - this.slot; if (!this.slot || late > 250) { this.slot = this.last = now; return b; } const n = Math.floor((late + this.screen / 2) / b); if (n < 1) return 0;
-    this.slot += n * b; this.last = now; this.rough = false; this.took.push(n * b); if (this.took.length > 30) this.took.shift(); return n * b;
+    const b = this.up(this.limit) * 1.001, d = now - this.last, slow = Math.max(this.screen, b) * 1.15; if (b < this.screen * 1.03 || mean(this.raw.slice(-24)) > slow && mean(this.raw.slice(-12)) > slow * 0.94) { if (b > this.panel * 1.5 && now - this.slot < b - this.screen / 2) return 0; this.slot = this.last = now; return this.even(d, work); } // ticks slower than the beat: something else sets the pace, so draw them all. Once the last twelve are quick again it is over
+    const late = now - this.slot; if (!this.slot || late > 250) { this.slot = this.last = now; return b; } const n = Math.floor((late + this.screen / 2) / b); if (n < 1 || this.hole && n < 2 || this.drain(now, b)) return 0;
+    this.slot += n * b; this.last = now; this.rough = false; let e = n * b; if (this.hole) { e -= b; this.owe += b * 0.96; } this.hole = 0; const back = Math.min(this.owe, b * 0.12); this.owe -= back; e += back; this.took.push(e); if (this.took.length > 30) this.took.shift(); return e;
+  }
+  // After a busy moment finished pictures wait in a row in front of the screen, and everything is shown late from then on. The browser holds back ticks then: 11, 22, 11, 22 ms. Leaving out two pictures, a quarter of a second apart, empties the row. The game makes up the time over the next eight, so nothing jumps, and a hair less than all of it, so it stays in time with the match's own steps.
+  // At the start and after a busy moment only, then not for four seconds: pictures that simply take long hold ticks back too, and there it wouldn't help. Pictures that stay up for two refreshes empty it by themselves. True when a picture is to be left out.
+  drain(now, b) {
+    if (this.hole || !this.skips || now - this.slot > b * 1.5 || now < this.dry || b > this.panel * 1.5) return false;
+    const a = this.raw.slice(-12); if (a.length < 12 || a.some((x) => x > this.screen * 3) || a.filter((x) => x > this.screen * 1.5).length < 2) return false;
+    this.hole = 1; this.dry = now + (--this.skips ? 250 : 4000); return true;
   }
   // The screen itself changed, as when the Deck's menu sets another refresh rate: eight equal refreshes that aren't a multiple of the old one. Slow frames always are a multiple.
   moved() { const a = this.raw.slice(-8), m = mean(a), k = m / this.screen; if (a.length < 8 || Math.abs(k - Math.max(1, Math.round(k))) < 0.2 || a.some((x) => Math.abs(x - m) > m * 0.25)) return false; this.raw = a; this.seen.length = this.took.length = this.debt = 0; return true; }
