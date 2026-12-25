@@ -33,13 +33,13 @@ export class Stage {
     this.resize(); addEventListener('resize', () => this.resize());
   }
   resize() { const w = innerWidth, h = innerHeight, cap = this.capPx || 1.9e6, d = Math.min(devicePixelRatio || 1, 2.5, Math.sqrt(cap / (w * h))); this.r.setPixelRatio(d * this.scale); this.r.setSize(w, h, false); for (const c of [this.cam, this.vm.cam, this.showCam]) { c.aspect = w / h; c.updateProjectionMatrix(); } }
-  quality(q) { this.q = q; this.tune.reset(); this.full = false; this.capPx = q === 'low' ? 0.75e6 : q === 'high' ? 3.4e6 : 1.9e6; this.scale = 1; this.resize(); }
+  quality(q) { this.q = q; this.chip = 0; this.tune.reset(); this.full = false; this.capPx = q === 'low' ? 0.75e6 : q === 'high' ? 3.4e6 : 1.9e6; this.scale = 1; this.resize(); }
   // Auto graphics: see Tuner. Shadows follow every frame when there is plenty of room.
   adapt(ms, goal) { if (this.q !== 'auto') return; if (this.tune.step(ms, goal)) { this.scale = this.tune.scale; this.resize(); } const l = this.tune.load; this.full = !!l && this.scale === 1 && l < (this.full ? 0.6 : 0.4); }
   // Asks the graphics chip how long a frame took, on every third frame. The answer comes some frames later.
   timed(draw) {
-    const gl = this.gl, x = this.clock; if (!x || this.q !== 'auto') return draw();
-    if (this.ask) { if (gl.getQueryParameter(this.ask, gl.QUERY_RESULT_AVAILABLE)) { const ns = gl.getQueryParameter(this.ask, gl.QUERY_RESULT); if (!gl.getParameter(x.GPU_DISJOINT_EXT) && ns > 0) this.tune.busy(ns / 1e6); gl.deleteQuery(this.ask); this.ask = null; } return draw(); }
+    const gl = this.gl, x = this.clock; if (!x || this.q !== 'auto' && !window.deck) return draw();
+    if (this.ask) { if (gl.getQueryParameter(this.ask, gl.QUERY_RESULT_AVAILABLE)) { const ns = gl.getQueryParameter(this.ask, gl.QUERY_RESULT); if (!gl.getParameter(x.GPU_DISJOINT_EXT) && ns > 0) { this.tune.busy(ns / 1e6); /* how long the chip works on a picture lately */ this.chip = this.chip ? this.chip * 0.9 + ns / 1e7 : ns / 1e6; } gl.deleteQuery(this.ask); this.ask = null; } return draw(); }
     if (this.frame % 3) return draw(); this.ask = gl.createQuery(); gl.beginQuery(x.TIME_ELAPSED_EXT, this.ask); draw(); gl.endQuery(x.TIME_ELAPSED_EXT);
   }
 

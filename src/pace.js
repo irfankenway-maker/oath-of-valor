@@ -13,10 +13,10 @@ export class Pacer {
   get apart() { return this.panel > 0 && Math.abs(this.panel / this.screen - 1) > 0.06; }
   // How long a picture stays up then: whole refreshes of the real screen. More than one only works well if the ticks can hit it, otherwise a limit close below the screen's rate gives way to it, because that stays even.
   up(limit) { const k = hold(limit, this.panel), n = k * this.panel / this.screen; return k > 1 && Math.abs(n - Math.round(n)) > 0.04 * n && 1000 / this.panel < limit * 1.6 ? this.panel : k * this.panel; }
-  // Without the true rate, draw at every tick for a moment. If the ticks then come slower, something outside is holding pictures back, and that is the screen's real pace. Only for the Deck, and only while a match is being drawn.
+  // Without the true rate, draw at every tick for a moment. If the ticks then come slower, something outside is holding pictures back, and that is the screen's real pace. Pictures that take 12 to 15 ms can look the same on a 90 Hz screen, but missing a real 60 costs more than a wrong one. Only for the Deck, and only while a match is being drawn.
   probe() { if (this.told || this.ask) return; this.panel = 0; this.fresh(); this.ask = 45; }
   probed(work) {
-    if (--this.ask) return; const a = this.raw.slice(-32), top = this.screen * 3.5, b = a.filter((x) => x < top), m = mean(b.length ? b : a), near = [30, 40, 45, 48, 50, 60, 72].map((x) => 1000 / x).find((x) => Math.abs(m / x - 1) < 0.04); if (near && m > this.screen * 1.15 && work < this.screen * 0.8) this.panel = near; this.fresh();
+    if (--this.ask) return; const a = this.raw.slice(-32), top = this.screen * 3.5, b = a.filter((x) => x < top), m = mean(b.length ? b : a), near = [30, 40, 50, 60].map((x) => 1000 / x).find((x) => Math.abs(m / x - 1) < 0.04); if (near && m > this.screen * 1.15 && work < (this.limit === 45 ? this.screen : m * 0.94)) this.panel = near; this.fresh();
   }
   // now: the time the browser gives the refresh. work: how long the game itself is busy with a frame. Returns 0 to skip the refresh, or the milliseconds the game should move on.
   step(now, limit, work = 0) {
