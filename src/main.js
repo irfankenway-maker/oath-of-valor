@@ -256,8 +256,8 @@ function tick(dt, draw = true) {
   if (draw) stage.render(T);
 }
 function loop(now) {
-  requestAnimationFrame(loop); if (manual || document.hidden) return; const ms = pacer.step(now, P.set.fps, Math.max(frame.cpu || 0, stage.chip || stage.tune.gpu)); if (!ms) return; const n = stage.frame, t0 = performance.now();
-  tick(Math.min(ms / 1000, 0.1)); if (stage.frame !== n) { pacer.drew(now); if (window.deck && !pacer.told && m?.state === 'live' && (frame.ask -= ms) < 0 && (stage.chip || !stage.clock)) { frame.ask = 20000 * 2 ** Math.min(5, frame.asked = (frame.asked || 0) + 1); pacer.probe(); } frame.cpu = lerp(frame.cpu || 0, performance.now() - t0, 0.05); stage.adapt(pacer.took.at(-1) || ms, pacer.goal); } frame.ms = lerp(frame.ms || 16, ms, 0.05);
+  requestAnimationFrame(loop); if (manual || document.hidden) return; const at = performance.now(), ms = pacer.step(now, P.set.fps, Math.max(frame.cpu || 0, stage.chip || stage.tune.gpu), at - now, at - Math.max(now, frame.end || 0)); if (!ms) return; const n = stage.frame, t0 = performance.now();
+  tick(Math.min(ms / 1000, 0.1)); if (stage.frame !== n) { pacer.drew(now); if (window.deck && !pacer.told && m?.state === 'live' && (frame.ask -= ms) < 0 && (stage.chip || !stage.clock)) { frame.ask = 20000 * 2 ** Math.min(5, frame.asked = (frame.asked || 0) + 1); pacer.probe(); } frame.end = performance.now(); frame.cpu = lerp(frame.cpu || 0, frame.end - t0, 0.05); stage.adapt(pacer.took.at(-1) || ms, pacer.goal); } frame.ms = lerp(frame.ms || 16, ms, 0.05);
 }
 
 /* ---------- start ---------- */
